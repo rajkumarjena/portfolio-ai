@@ -160,7 +160,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         credentials.forEach(credential => {
             const tr = document.createElement('tr');
-            tr.appendChild(cell('PAN', credential.clientPan, 'mono'));
             tr.appendChild(cell('App Name', credential.appName));
             tr.appendChild(cell('Username', credential.username));
             tr.appendChild(passwordCell(credential));
@@ -332,8 +331,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function openDetails(credential) {
         const body = el('vaultViewBody');
         body.innerHTML = '';
+        // The PAN is the signed-in client's own and is kept for backend
+        // tracking only, so it is not displayed here.
         const fields = [
-            ['PAN', credential.clientPan],
             ['Application', credential.appName],
             ['Username', credential.username],
             ['Password', MASK + '  (use Reveal)'],
