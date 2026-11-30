@@ -129,6 +129,13 @@ class CredentialVaultFlowTest {
                 new CredentialRequest("not-a-pan", "Zerodha", "raj123", PASSWORD, null, null));
         assertEquals(OWNER_PAN, zerodha.clientPan(), "the signed-in client's PAN wins");
 
+        // The listing is ascending by App Name, ignoring case.
+        CredentialView apple = vaultService.create(
+                new CredentialRequest(OWNER_PAN, "apple", "apple-id", PASSWORD, null, null));
+        assertEquals(List.of("apple", "Gmail Work", "Zerodha"),
+                vaultService.list().stream().map(CredentialView::appName).toList(),
+                "records are listed in ascending App Name order");
+
         // ------------------------------------------------------------- lock
         vaultService.lock();
         assertFalse(vaultService.status().unlocked());
@@ -151,6 +158,7 @@ class CredentialVaultFlowTest {
         when(currentUserService.currentPan()).thenReturn(OWNER_PAN);
         vaultService.delete(created.id());
         vaultService.delete(zerodha.id());
+        vaultService.delete(apple.id());
         assertTrue(vaultService.list().isEmpty());
 
         // -------------------------------------------------------------- audit

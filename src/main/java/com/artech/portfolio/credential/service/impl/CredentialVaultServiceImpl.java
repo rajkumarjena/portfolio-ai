@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -113,11 +114,25 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
 
     @Override
     public List<CredentialView> list() {
-        List<CredentialView> views = new ArrayList<>();
-        for (Credential credential : credentialRepository.findByOwnerPanOrderByAppNameAsc(ownerPan())) {
+        // Ascending by Application Name. Sorted here as well as in the query so
+        // the order is human-alphabetical ("gmail" before "Zerodha"): SQLite's
+        // default BINARY collation puts every upper-case name first.
+        List<Credential> rows = new ArrayList<>(
+                credentialRepository.findByOwnerPanOrderByAppNameAsc(ownerPan()));
+        rows.sort(Comparator.comparing(CredentialVaultServiceImpl::appNameOf,
+                        String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(CredentialVaultServiceImpl::appNameOf));
+
+        List<CredentialView> views = new ArrayList<>(rows.size());
+        for (Credential credential : rows) {
             views.add(viewOf(credential));
         }
         return views;
+    }
+
+    private static String appNameOf(Credential credential) {
+        String name = credential.getAppName();
+        return name == null ? "" : name;
     }
 
     @Override
