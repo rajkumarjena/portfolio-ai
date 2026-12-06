@@ -5,8 +5,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
 /**
- * Temporary ledger row of the statement under reconciliation (MF.md 7g/9) -
- * including the ADJUSTED rows of a first import (MF.md 10).
+ * Temporary ledger row of the statement under reconciliation (MF.md 7g/9),
+ * captured exactly as the statement prints it (MF_R_V1 2).
  */
 @Entity
 @Table(name = "mf_tmp_folio_scheme_transactions")

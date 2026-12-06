@@ -15,7 +15,6 @@ import com.artech.portfolio.mf.entity.tmp.MfTmpTransaction;
 import com.artech.portfolio.mf.entity.tmp.MfTmpValuation;
 import com.artech.portfolio.mf.parser.KfCasParser;
 import com.artech.portfolio.mf.parser.KfCasReport;
-import com.artech.portfolio.mf.parser.TxnClassifier;
 import com.artech.portfolio.mf.repository.MfFolioRepository;
 import com.artech.portfolio.mf.repository.MfFolioSchemeNomineeRepository;
 import com.artech.portfolio.mf.repository.MfFolioSchemeRepository;
@@ -50,7 +49,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 
 /**
  * KFINTECH CAS upload (MF.md 1-3, 9, 10, 16, 17).
@@ -58,15 +56,11 @@ import java.util.TreeMap;
  * <p>The statement is read completely before a single row is written: the
  * temporary tables are only emptied once the pdf has been parsed successfully,
  * so a report that cannot be read leaves the last good upload in place
- * (MF.md 9). A first import additionally gets the ADJUSTED ledger rows that
- * close the gap between the 5 year ledger and the statement's own current
- * totals (MF.md 10).</p>
+ * (MF.md 9). Every row is captured exactly as the statement prints it - no
+ * ADJUSTED row and no threshold is ever booked (MF_R_V1 2).</p>
  */
 @Service
 public class MfImportServiceImpl implements MfImportService {
-
-    /** Description of the rows the first import adds (MF.md 10). */
-    static final String ADJUSTED_DESCRIPTION = "ADJUSTED UNIT, AMOUNT TRANSACTION";
 
     /** Statement dates are printed as "25-Oct-2026". */
     private static final java.time.format.DateTimeFormatter PRINTED_DATE =
@@ -150,7 +144,6 @@ public class MfImportServiceImpl implements MfImportService {
         batch.setFolioCount(staging.folios());
         batch.setSchemeCount(staging.schemes());
         batch.setTxnCount(staging.txns());
-        batch.setAdjustedCount(staging.adjusted());
         batchRepository.save(batch);
 
         return Map.of("batch", batch,
@@ -244,7 +237,7 @@ public class MfImportServiceImpl implements MfImportService {
     // ---------------------------------------------------------------- staging
 
     /** Result of writing one report into the temporary tables. */
-    private record Staging(int folios, int schemes, int txns, int adjusted, boolean firstImport) {
+    private record Staging(int folios, int schemes, int txns, boolean firstImport) {
     }
 
     /**
@@ -353,59 +346,7 @@ public class MfImportServiceImpl implements MfImportService {
         tmpTransactionRepository.saveAll(txns);
 
         boolean firstImport = permanentIsEmpty(ownerPan);
-        int adjusted = firstImport ? addAdjustedRows(ownerPan, schemes, valuations, txns) : 0;
-        return new Staging(folios.size(), schemes.size(), txns.size() + adjusted, adjusted, firstImport);
-    }
-
-    /**
-     * MF.md 10: the ledger only covers the last years the statement prints,
-     * while the summary always holds the current worth of the investment. The
-     * difference is booked once per scheme as an ADJUSTED row, dated on the
-     * statement's own valuation date, so the ledger adds up to the summary at
-     * scheme level - and, by summation, at AMC level too.
-     */
-    private int addAdjustedRows(String ownerPan, List<MfTmpScheme> schemes,
-                                List<MfTmpValuation> valuations, List<MfTmpTransaction> txns) {
-        Map<Long, MfTmpValuation> valuationByScheme = new HashMap<>();
-        for (MfTmpValuation valuation : valuations) {
-            valuationByScheme.put(valuation.getSchemeId(), valuation);
-        }
-        Map<Long, BigDecimal> amountByScheme = new TreeMap<>();
-        Map<Long, BigDecimal> unitsByScheme = new TreeMap<>();
-        for (MfTmpTransaction txn : txns) {
-            if (TxnClassifier.TYPE_ADJUSTED.equals(txn.getType())) {
-                continue;
-            }
-            amountByScheme.merge(txn.getSchemeId(), nvl(txn.getAmount()), BigDecimal::add);
-            unitsByScheme.merge(txn.getSchemeId(), nvl(txn.getUnits()), BigDecimal::add);
-        }
-        List<MfTmpTransaction> adjusted = new ArrayList<>();
-        for (MfTmpScheme scheme : schemes) {
-            MfTmpValuation valuation = valuationByScheme.get(scheme.getId());
-            if (valuation == null || valuation.getCostValue() == null) {
-                continue; // nothing to reconcile the ledger against
-            }
-            BigDecimal amount = valuation.getCostValue()
-                    .subtract(amountByScheme.getOrDefault(scheme.getId(), ZERO));
-            BigDecimal units = nvl(scheme.getCloseUnits())
-                    .subtract(nvl(scheme.getOpenUnits()).add(unitsByScheme.getOrDefault(scheme.getId(), ZERO)));
-            if (amount.signum() == 0 && units.signum() == 0) {
-                continue; // the ledger already reaches the summary
-            }
-            MfTmpTransaction txn = new MfTmpTransaction();
-            txn.setOwnerPan(ownerPan);
-            txn.setSchemeId(scheme.getId());
-            txn.setTxnDate(valuation.getValueDate());
-            txn.setDescription(ADJUSTED_DESCRIPTION);
-            txn.setAmount(amount);
-            txn.setUnits(units);
-            txn.setNav(valuation.getNav());
-            txn.setBalance(scheme.getCloseUnits());
-            txn.setType(TxnClassifier.TYPE_ADJUSTED);
-            adjusted.add(txn);
-        }
-        tmpTransactionRepository.saveAll(adjusted);
-        return adjusted.size();
+        return new Staging(folios.size(), schemes.size(), txns.size(), firstImport);
     }
 
     private boolean permanentIsEmpty(String ownerPan) {
@@ -531,9 +472,12 @@ public class MfImportServiceImpl implements MfImportService {
                 accepted.setIsin(row.getIsin());
                 accepted.setAmfi(row.getAmfi());
                 accepted.setRefreshFrom("DETAIL_STATEMENT");
-                accepted.setOpenUnits(row.getOpenUnits());
-                accepted.setCloseUnits(row.getCloseUnits());
-                accepted.setCloseCalculated(row.getCloseCalculated());
+                if (newest) {
+                    // MF_R_V1 1 - only the latest statement may move a balance
+                    accepted.setOpenUnits(row.getOpenUnits());
+                    accepted.setCloseUnits(row.getCloseUnits());
+                    accepted.setCloseCalculated(row.getCloseCalculated());
+                }
                 schemeIdMap.put(row.getId(), accepted.getId());
             }
         }
@@ -563,7 +507,10 @@ public class MfImportServiceImpl implements MfImportService {
                 copy.setCostValue(row.getCostValue());
                 copy.setMarketValue(row.getMarketValue());
                 addedValuations.add(copy);
-            } else {
+            } else if (row.getValueDate() != null && (accepted.getValueDate() == null
+                    || !row.getValueDate().isBefore(accepted.getValueDate()))) {
+                // MF_R_V1 4 - the newest value date of every scheme wins, an
+                // older statement never moves a valuation back in time
                 accepted.setValueDate(row.getValueDate());
                 accepted.setNav(row.getNav());
                 accepted.setCostValue(row.getCostValue());
@@ -607,7 +554,9 @@ public class MfImportServiceImpl implements MfImportService {
         nomineeRepository.saveAll(addedNominees);
 
         // ----------------------------------------------------------- summary
-        {                                                       // MF_V5 7: snapshot rows always follow the accepted report
+        // MF_R_V1 1 - the summary always holds the report whose end date is
+        // closest to today, so an older statement only leaves it untouched.
+        if (newest) {
             summaryRepository.deleteByOwner(ownerPan);
             List<MfPortfolioSummary> summaries = new ArrayList<>();
             for (MfTmpPortfolioSummary row : tmpSummaryRepository.findByOwnerPanOrderByAmc(ownerPan)) {
@@ -666,89 +615,14 @@ public class MfImportServiceImpl implements MfImportService {
         }
         transactionRepository.saveAll(addedTxns);
 
-        // Rebook only when the statement advances accepted history; an older
-        // statement may refresh snapshot tables but must not rewrite ledger adjustments.
-        if (newest) {
-            Map<Long, MfFolioScheme> carried = new LinkedHashMap<>();
-            Map<Long, MfFolioScheme> allSchemes = new LinkedHashMap<>();
-            for (Map<String, MfFolioScheme> byName : schemeIndex.values()) {
-                for (MfFolioScheme scheme : byName.values()) {
-                    allSchemes.put(scheme.getId(), scheme);
-                }
-            }
-            for (Long schemeId : schemeIdMap.values()) {
-                MfFolioScheme scheme = allSchemes.get(schemeId);
-                if (scheme != null) {
-                    carried.put(schemeId, scheme);
-                }
-            }
-            rebookAdjustments(ownerPan, carried, valuationByScheme);
-        }
-
         return new Merge(addedFolios.size(), addedSchemes.size(), addedTxns.size());
     }
 
     /**
-     * MF.md 10 / MF_V3 6 - one ADJUSTED row per scheme so that the ledger of
-     * everything accepted - the rows already on file plus the rows this
-     * statement adds - reaches the cost value and the closing balance the
-     * newest statement prints. Rows booked by an earlier statement are dropped
-     * first, otherwise an extension would carry two adjustments for the same
-     * scheme.
-     */
-    private void rebookAdjustments(String ownerPan, Map<Long, MfFolioScheme> schemes,
-                                   Map<Long, MfFolioSchemeValuation> valuations) {
-        if (schemes.isEmpty()) {
-            return;
-        }
-        Map<Long, BigDecimal> spentAmount = new TreeMap<>();
-        Map<Long, BigDecimal> spentUnits = new TreeMap<>();
-        List<MfFolioSchemeTransaction> stale = new ArrayList<>();
-        for (MfFolioSchemeTransaction row : transactionRepository.findBySchemeIdIn(schemes.keySet())) {
-            if (TxnClassifier.TYPE_ADJUSTED.equals(row.getType())) {
-                stale.add(row);
-            } else {
-                spentAmount.merge(row.getSchemeId(), nvl(row.getAmount()), BigDecimal::add);
-                spentUnits.merge(row.getSchemeId(), nvl(row.getUnits()), BigDecimal::add);
-            }
-        }
-        List<MfFolioSchemeTransaction> fresh = new ArrayList<>();
-        for (MfFolioScheme scheme : schemes.values()) {
-            MfFolioSchemeValuation valuation = valuations.get(scheme.getId());
-            if (valuation == null || valuation.getCostValue() == null) {
-                continue;                       // nothing to reconcile against
-            }
-            BigDecimal amount = valuation.getCostValue()
-                    .subtract(spentAmount.getOrDefault(scheme.getId(), ZERO));
-            BigDecimal units = nvl(scheme.getCloseUnits())
-                    .subtract(nvl(scheme.getOpenUnits()).add(spentUnits.getOrDefault(scheme.getId(), ZERO)));
-            if (amount.signum() == 0 && units.signum() == 0) {
-                continue;                       // the ledger already reaches the summary
-            }
-            MfFolioSchemeTransaction row = new MfFolioSchemeTransaction();
-            row.setOwnerPan(ownerPan);
-            row.setSchemeId(scheme.getId());
-            row.setTxnDate(valuation.getValueDate());
-            row.setDescription(ADJUSTED_DESCRIPTION);
-            row.setAmount(amount);
-            row.setUnits(units);
-            row.setNav(valuation.getNav());
-            row.setBalance(scheme.getCloseUnits());
-            row.setType(TxnClassifier.TYPE_ADJUSTED);
-            fresh.add(row);
-        }
-        if (!stale.isEmpty()) {
-            transactionRepository.deleteAll(stale);
-        }
-        transactionRepository.saveAll(fresh);
-    }
-
-    /**
-     * MF_V3 6 - the printed summary always holds the current worth of the
-     * investment, so it may only be copied over by a statement whose period
-     * ends no earlier than everything accepted before it. A statement that
-     * ends earlier is history: it can still add a missing transaction, but it
-     * can never move a total.
+     * MF_R_V1 1/4 - the report whose end date is closest to today owns the
+     * summary and the scheme balances; a statement that ends earlier is
+     * history: it can still add a missing transaction or scheme, but it can
+     * never move a total or a valuation back in time.
      */
     private boolean isNewerThanAccepted(MfImportBatch batch, String ownerPan) {
         LocalDate acceptedTo = batchRepository.findByPanAndStatusOrderByUploadedAtDesc(ownerPan, "ACCEPTED")

@@ -21,13 +21,15 @@
         <button class="danger" id="discardBtn" onclick="discardBatch()"><i data-lucide="trash-2"></i>Discard</button>
     </div>
 
-    <!-- overall outcome of the five reports (MF.md 12/13) -->
+    <!-- overall outcome of the four reports (MF_R_V2 14) -->
     <div id="statusBanner" class="status-banner banner-PENDING">Loading the reconciliation report...</div>
 
     <!-- import being reviewed -->
     <div id="batchCards" class="cards"></div>
 
-    <!-- the five reports (MF.md 12) -->
+    <!-- the four reports in this order: AMC, new schemes, new transactions,
+         scheme valuation updates - selecting an AMC narrows the three below it
+         and selecting a scheme narrows the transactions and valuations -->
     <div id="reports"></div>
 
     <div id="emptyNote" class="muted" style="display:none; padding:12px;">

@@ -1,10 +1,17 @@
-// mf-import-view.js - the five reconciliation reports of MF.md 12 and the
-// accept / discard actions (MF.md 13).
+// mf-import-view.js - the four reconciliation reports of MF_R_V2 and the
+// accept / discard actions.
 //
-// MF_V2 2/3/4: the long reports carry a filter bar (date / folio # / scheme /
-// AMC) and are drawn in windows of 100 rows - the next window is appended when
-// the bottom of the table scrolls into view - so a report with thousands of
-// rows never puts thousands of <tr> on the page.
+// MF_R_V2 14: the sections are shown in this order - AMC, new schemes, new
+// transactions, scheme valuation updates. Selecting an AMC row narrows the
+// three reports under it to that AMC (MF_R_V2 10); selecting a scheme row
+// then narrows the transactions and valuations to that scheme (MF_R_V2 11).
+// The selection is sent to the report endpoint, so the tables are refreshed
+// from the server - the scheme and AMC filters of the two lower tables were
+// removed from the screen and from the backend (MF_R_V2 12/13).
+//
+// MF_V2 3/4: the long reports are drawn in windows of 50 rows - the next
+// window is appended when the bottom of the table scrolls into view - so a
+// report with thousands of rows never puts thousands of <tr> on the page.
 function esc(s) {
     var A = String.fromCharCode(38);
     return String(s == null ? '' : s)
@@ -26,39 +33,27 @@ async function getJson(url, init) {
     return body;
 }
 
-// Columns of each report of MF.md 12, so the screen stays generic when a row
-// carries more detail than the previous report did.
+// Columns of each report of MF_R_V2, so the screen stays generic when a row
+// carries more detail than the previous report did. Report ids follow the
+// order of the page: 1 AMC, 2 new schemes, 3 new transactions, 4 valuation.
 const REPORT_COLUMNS = {
-    1: [['scheme', 'Scheme', 'left'], ['date', 'Date'], ['description', 'Description', 'left'],
-        ['amount', 'Amount'], ['units', 'Units'], ['type', 'Type']],
-    2: [['amc', 'AMC', 'left'], ['summaryCost', 'Summary cost'], ['transactionCost', 'Transactions cost'],
-        ['costDifference', 'Cost difference'], ['summaryMarket', 'Summary market'],
-        ['valuationMarket', 'Valuation market'], ['marketDifference', 'Market difference'],
-        ['costOk', 'Cost'], ['marketOk', 'Market']],
-    3: [['scheme', 'Scheme', 'left'], ['previous', 'Previous adjusted'], ['current', 'New adjusted'],
-        ['difference', 'Difference'], ['reason', 'Reason', 'left']],
-    4: [['where', 'Where', 'left'], ['date', 'Date'], ['scheme', 'Scheme', 'left'],
+    1: [['amc', 'AMC', 'left'], ['schemes', 'Schemes'], ['transactions', 'Transactions'],
+        ['valuations', 'Valuations']],
+    2: [['folio', 'Folio #', 'left'], ['scheme', 'Scheme', 'left'], ['amc', 'AMC', 'left'],
+        ['isin', 'ISIN'], ['units', 'Units']],
+    3: [['scheme', 'Scheme', 'left'], ['amc', 'AMC', 'left'], ['date', 'Date'],
         ['description', 'Description', 'left'], ['amount', 'Amount'], ['units', 'Units'],
-        ['type', 'Type'], ['reason', 'Reason', 'left']],
-    5: [['check', 'Check', 'left'], ['against', 'Compared with', 'left'], ['expected', 'Expected'],
-        ['actual', 'Actual'], ['difference', 'Difference'], ['tolerancePercent', 'Tolerance %'],
-        ['ok', 'Within tolerance']]
+        ['type', 'Type']],
+    4: [['scheme', 'Scheme', 'left'], ['amc', 'AMC', 'left'],
+        ['previousDate', 'Previous value date', 'left'], ['newDate', 'New value date', 'left'],
+        ['cost', 'Cost'], ['market', 'Market'], ['reason', 'Reason', 'left']]
 };
 
-// MF_V2 2/4 - which reports carry a filter bar, and which row field each
-// control narrows. "folio" and "schemeName" are cut out of the report's own
-// scheme key ("910160157382 | Axis Small Cap Fund ..."); "amc" is delivered by
-// the report itself; "date" is the transaction date of the report.
+// MF_R_V2 12/13 - only the transaction date may still be filtered in the
+// browser; the scheme and AMC controls are gone and the AMC / scheme
+// selection above drives those tables from the server instead.
 const REPORT_FILTERS = {
-    1: [['dateFrom', 'Date from', 'date'], ['dateTo', 'Date to', 'date'],
-        ['folio', 'Folio #', 'select'], ['schemeName', 'Scheme', 'select'],
-        ['amc', 'AMC', 'select']],
-    3: [['folio', 'Folio #', 'select'], ['schemeName', 'Scheme', 'select'],
-        ['amc', 'AMC', 'select']],
-    // MF_V3 7 - the missing / out of sequence rows get the same filter bar
-    4: [['dateFrom', 'Date from', 'date'], ['dateTo', 'Date to', 'date'],
-        ['folio', 'Folio #', 'select'], ['schemeName', 'Scheme', 'select'],
-        ['amc', 'AMC', 'select']]
+    3: [['dateFrom', 'Date from', 'date'], ['dateTo', 'Date to', 'date']]
 };
 
 // MF_V2 3 - rows drawn per window; scrolling past the last drawn row appends
@@ -69,13 +64,14 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const STATUS_TEXT = {
-    GREEN: 'All five reports are green - the upload agrees with the accepted data.',
-    AMBER: 'Highlighted differences need your review before accepting.',
-    RED: 'Differences were found - review the red rows before accepting.'
+    GREEN: 'Nothing is missing - press Accept into Portfolio to write it.',
+    RED: 'Some rows need your review before accepting.'
 };
 
 let batches = [];
 let currentId = null;
+/** MF_R_V2 10/11 - the AMC and the scheme the reports are narrowed to. */
+let selection = {amc: '', scheme: ''};
 /** report id -> the windowed table of that report (rows, filters, window). */
 const views = {};
 
@@ -107,47 +103,58 @@ function loadBatches() {
 
 // ------------------------------------------------------------ the reports
 function reconcile() {
+    return loadReport(null);
+}
+
+/** Fetches the reports narrowed to the current selection (MF_R_V2 10/11). */
+function loadReport(focusReportId) {
     const select = document.getElementById('batchSelect');
     if (!select.value) { banner('PENDING', 'No import selected.'); return; }
+    if (select.value !== currentId) {
+        selection = {amc: '', scheme: ''};       // a new import starts whole
+    }
     currentId = select.value;
     document.getElementById('statusBanner').textContent = 'Reading the reconciliation report...';
-    return getJson('/api/mf/import/batches/' + currentId + '/report')
-        .then(render)
+    return getJson(reportUrl())
+        .then(data => render(data, focusReportId))
         .catch(err => banner('RED', err.message));
 }
 
-function render(data) {
+function reportUrl() {
+    const params = new URLSearchParams();
+    if (selection.amc) params.set('amc', selection.amc);
+    if (selection.scheme) params.set('scheme', selection.scheme);
+    const query = params.toString();
+    return '/api/mf/import/batches/' + encodeURIComponent(currentId) + '/report'
+        + (query ? '?' + query : '');
+}
+
+function render(data, focusReportId) {
     const batch = data.batch || {};
     const counts = data.counts || {};
-    // MF_V3 2 - does the accepted data already span this upload?
-    const coverage = data.coverage || {};
+    // MF_R_V2 4 - is this upload the one whose end date is closest to today?
+    const summaryWillUpdate = data.summaryWillUpdate === true;
     document.getElementById('emptyNote').style.display = 'none';
 
     banner(data.status,
         'Reconciliation ' + esc(data.status) + ' - ' + (STATUS_TEXT[data.status] || ''),
-        (coverage.covered && coverage.note ? esc(coverage.note) + '<br>' : '')
-            + ['newTransactions: ' + counts.newTransactions,
-            'adjusted changes: ' + counts.adjustedChanges,
-            'missing: ' + counts.missingTransactions,
-            'AMC mismatches: ' + counts.amcMismatches,
-            'failed checks: ' + counts.failedChecks].join(' &nbsp;|&nbsp; '));
+        (data.note ? esc(data.note) + '<br>' : '')
+            + ['AMC: ' + counts.amc,
+            'new schemes: ' + counts.newSchemes,
+            'new transactions: ' + counts.newTransactions,
+            'valuation updates: ' + counts.valuationUpdates].join(' &nbsp;|&nbsp; '));
 
-    const tol = data.tolerance || {};
     document.getElementById('batchCards').innerHTML = [
         card('Import', '#' + batch.id + ' ' + esc(batch.fileName || '')),
         card('Status', esc(batch.status)),
         // MF_V2 1 - the period exactly the way the statement prints it
         card('Period', esc(periodOf(batch))),
-        // MF_V3 2 - whether the accepted data already spans this upload
-        card('Coverage', coverage.covered ? 'covered by the accepted data'
-            : (data.hasAcceptedData ? 'extends the accepted data' : 'nothing accepted yet')),
         card('Client', esc(batch.clientName || '')),
         card('Folios', batch.folioCount),
         card('Schemes', batch.schemeCount),
         card('Transactions', batch.txnCount),
-        card('ADJUSTED rows', batch.adjustedCount),
-        card('Tolerance (units / cost / market %)',
-            esc([tol.unitsPercent, tol.costPercent, tol.marketPercent].join(' / '))),
+        card('Summary', summaryWillUpdate ? 'refreshed from this upload'
+            : 'kept - an accepted import ends closer to today'),
         card('Accepted data', data.hasAcceptedData ? 'present' : 'none - first import')
     ].join('');
 
@@ -159,24 +166,30 @@ function render(data) {
         window.lucide.createIcons();
     }
 
+    // MF_R_V2 11 - after a scheme is chosen the transactions come into view.
+    if (focusReportId && views[focusReportId]) {
+        views[focusReportId].section.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+
     const accept = document.getElementById('acceptBtn');
     accept.disabled = batch.status === 'ACCEPTED';
     accept.textContent = batch.status === 'ACCEPTED' ? 'Already accepted' : 'Accept into Portfolio';
 }
 
-/** Builds one report section: header, filter bar, table and scroll sentinel. */
+/** Builds one report section: header, optional date filter, table and sentinel. */
 function sectionFor(report) {
     const columns = REPORT_COLUMNS[report.id] || [];
     const rows = report.rows || [];
     const head = columns.map(c => `<th class="${c[2] || ''}">${esc(c[1])}</th>`).join('');
     const holder = document.createElement('div');
-    holder.innerHTML = `<section class="filter-section" style="display:block;">
+    holder.innerHTML = `<section class="filter-section mf-report" style="display:block;">
             <h3 style="margin-bottom:6px;">
                 <span class="badge badge-${esc(report.status)}">${esc(String(report.id))}</span>
                 ${esc(report.name)}
                 <span class="badge badge-${esc(report.status)}" style="margin-left:8px;">${esc(report.status)}</span>
             </h3>
             <div class="muted" style="margin-bottom:8px;">${esc(report.note || '')}</div>
+            ${hint(report, rows)}
             ${filterBar(report, rows)}
             <div class="muted" id="range-${report.id}" style="margin-bottom:6px;"></div>
             <div class="mf-report-scroll" id="scroll-${report.id}" style="max-height:65vh; overflow-y:auto;">
@@ -192,7 +205,23 @@ function sectionFor(report) {
     return section;
 }
 
-/** The filter controls of reports 1 and 3 (MF_V2 2/4). */
+/** Tells the client how the reports below react to a row of this table. */
+function hint(report, rows) {
+    if (!rows.length) {
+        return '';
+    }
+    if (report.id === 1) {
+        return '<div class="muted" style="margin-bottom:6px;">Select an AMC to see its '
+            + 'schemes, transactions and valuation updates.</div>';
+    }
+    if (report.id === 2) {
+        return '<div class="muted" style="margin-bottom:6px;">Select a scheme to see its '
+            + 'transactions and valuation updates.</div>';
+    }
+    return '';
+}
+
+/** The remaining date filter of the transactions report (MF_R_V2 12/13). */
 function filterBar(report, rows) {
     const defs = REPORT_FILTERS[report.id];
     if (!defs || !rows.length) {
@@ -232,48 +261,34 @@ function mount(section, report, columns, rows) {
 
     const defs = REPORT_FILTERS[report.id];
     if (defs) {
-        defs.forEach(([field, , kind]) => {
-            if (kind !== 'select') return;
-            const select = section.querySelector('#f' + report.id + '-' + field);
-            fillSelect(select, distinct(rows, field));
-        });
         section.querySelectorAll('[data-filter]').forEach(el =>
             el.addEventListener('change', () => refilter(view)));
+    }
+    // MF_R_V2 10/11 - an AMC row narrows the three reports under it, and a
+    // scheme row then narrows the transactions and the valuations.
+    if (report.id === 1 || report.id === 2) {
+        view.body.addEventListener('click', event => {
+            const row = event.target.closest('tr');
+            if (!row) return;
+            if (report.id === 1 && row.dataset.amc) chooseAmc(row.dataset.amc);
+            if (report.id === 2 && row.dataset.scheme) chooseScheme(row.dataset.scheme);
+        });
     }
     redraw(view);
     observe(view);
     watchScroll(view);
 }
 
-function fillSelect(select, values) {
-    if (!select) return;
-    select.innerHTML = '<option value="">All</option>'
-        + values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+/** MF_R_V2 10 - narrows the reports below to one AMC, or clears it again. */
+function chooseAmc(amc) {
+    selection = {amc: selection.amc === amc ? '' : amc, scheme: ''};
+    loadReport(null);
 }
 
-/** Distinct, naturally sorted values of a filter field over the report rows. */
-function distinct(rows, field) {
-    const values = new Set();
-    for (const row of rows) {
-        const value = filterValue(row, field);
-        if (value) values.add(value);
-    }
-    return [...values].sort((a, b) => String(a).localeCompare(String(b), undefined, {numeric: true}));
-}
-
-function filterValue(row, field) {
-    if (field === 'amc') return String(row.amc || '');
-    const parts = splitScheme(row.scheme);
-    return field === 'folio' ? parts[0] : parts[1];
-}
-
-// The statement prints the folio number and the scheme name in one column
-// ("910160157382 | Axis Small Cap Fund Direct Growth (Non Demat)") - the
-// filters treat them as two fields (MF_V2 2).
-function splitScheme(key) {
-    const text = String(key == null ? '' : key);
-    const cut = text.indexOf(' | ');
-    return cut < 0 ? ['', text] : [text.slice(0, cut), text.slice(cut + 3)];
+/** MF_R_V2 11 - narrows the transactions and valuations to one scheme. */
+function chooseScheme(scheme) {
+    selection = {scheme: selection.scheme === scheme ? '' : scheme, amc: selection.amc};
+    loadReport(3);
 }
 
 function refilter(view) {
@@ -286,9 +301,6 @@ function refilter(view) {
 }
 
 function matches(row, chosen) {
-    if (chosen.amc && filterValue(row, 'amc') !== chosen.amc) return false;
-    if (chosen.folio && filterValue(row, 'folio') !== chosen.folio) return false;
-    if (chosen.schemeName && filterValue(row, 'schemeName') !== chosen.schemeName) return false;
     if (chosen.dateFrom && (!row.date || row.date < chosen.dateFrom)) return false;
     if (chosen.dateTo && (!row.date || row.date > chosen.dateTo)) return false;
     return true;
@@ -319,7 +331,7 @@ function appendWindow(view) {
         const end = Math.min(view.drawn + PAGE_SIZE, total);
         let html = '';
         for (let i = view.drawn; i < end; i++) {
-            html += rowHtml(view.filtered[i], view.columns);
+            html += rowHtml(view, view.filtered[i]);
         }
         view.body.insertAdjacentHTML('beforeend', html);
         view.drawn = end;
@@ -328,9 +340,15 @@ function appendWindow(view) {
     updateSentinel(view);
 }
 
-function rowHtml(row, columns) {
-    return `<tr class="tone-${esc(row.tone || 'grey')}">`
-        + columns.map(c => `<td class="${c[2] || ''}">${fmt(row[c[0]])}</td>`).join('')
+function rowHtml(view, row) {
+    const scheme = row.scheme == null ? '' : String(row.scheme);
+    const amc = row.amc == null ? '' : String(row.amc);
+    const selected = (view.id === 1 && selection.amc === amc)
+        || (view.id === 2 && selection.scheme === scheme);
+    const marker = view.id === 1 ? ` data-amc="${esc(amc)}"`
+        : view.id === 2 ? ` data-scheme="${esc(scheme)}"` : '';
+    return `<tr class="tone-${esc(row.tone || 'grey')}${selected ? ' row-selected' : ''}"${marker}>`
+        + view.columns.map(c => `<td class="${c[2] || ''}">${fmt(row[c[0]])}</td>`).join('')
         + '</tr>';
 }
 
@@ -344,7 +362,7 @@ function updateRange(view) {
             ? `Showing ${view.drawn} of ${total} rows` : '';
     } else {
         view.range.textContent =
-            `${total} of ${all} rows match the filters - showing ${view.drawn}`;
+            `${total} of ${all} rows match the filter - showing ${view.drawn}`;
     }
 }
 
@@ -380,8 +398,8 @@ function watchScroll(view) {
     view.scroll.addEventListener('scroll', view.onScroll, {passive: true});
 }
 
-// MF_V2 3 - the next 100 rows are fetched from memory only when the sentinel
-// under the table comes into view, so the page never holds the whole report.
+// MF_V2 3 - the next 50 rows are drawn only when the sentinel under the
+// table comes into view, so the page never holds the whole report.
 function observe(view) {
     if (!('IntersectionObserver' in window)) {
         view.more.style.cursor = 'pointer';
@@ -451,6 +469,7 @@ function acceptBatch() {
     getJson('/api/mf/import/batches/' + currentId + '/accept', {method: 'POST'})
         .then(() => {
             banner('GREEN', 'Import accepted into your portfolio.');
+            selection = {amc: '', scheme: ''};
             return loadBatches();
         })
         .catch(err => banner('RED', err.message));
@@ -460,7 +479,10 @@ function discardBatch() {
     if (!currentId) return;
     if (!confirm('Discard this upload? The temporary tables are emptied; accepted data is untouched.')) return;
     getJson('/api/mf/import/batches/' + currentId, {method: 'DELETE'})
-        .then(() => loadBatches())
+        .then(() => {
+            selection = {amc: '', scheme: ''};
+            return loadBatches();
+        })
         .catch(err => banner('RED', err.message));
 }
 

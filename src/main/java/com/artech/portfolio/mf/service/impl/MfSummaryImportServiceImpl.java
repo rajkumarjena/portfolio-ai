@@ -29,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -43,7 +42,6 @@ import java.util.Objects;
 @Service
 public class MfSummaryImportServiceImpl implements MfSummaryImportService {
     private static final BigDecimal ZERO = BigDecimal.ZERO;
-    private static final BigDecimal TOLERANCE_PERCENT = new BigDecimal("0.01");
     private final MfSummaryParser parser = new MfSummaryParser();
     private final ObjectMapper mapper = new ObjectMapper();
     private final ClientRepository clients;
@@ -85,16 +83,11 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             throw new IllegalArgumentException("Invalid client's report: summary Email Id does not match any email address registered to this account.");
         }
 
-        List<Long> storedSchemeIds = schemes.findByOwnerPan(ownerPan).stream().map(MfFolioScheme::getId).toList();
-        LocalDate latestDetail = java.util.stream.Stream.concat(
-                        transactions.findByOwnerPan(ownerPan).stream().map(MfFolioSchemeTransaction::getTxnDate),
-                        storedSchemeIds.isEmpty() ? java.util.stream.Stream.empty()
-                                : valuations.findBySchemeIdIn(storedSchemeIds).stream().map(MfFolioSchemeValuation::getValueDate))
-                .filter(Objects::nonNull).max(LocalDate::compareTo).orElse(null);
-        if (latestDetail != null && !report.asOn.isAfter(latestDetail)) {
-            throw new IllegalArgumentException("Summary statement is dated " + report.asOn
-                    + ", but the detailed statement already contains transactions through " + latestDetail
-                    + ". The detailed statement is newer, so this summary was not imported.");
+        LocalDate latestAccepted = latestEndDate(ownerPan);
+        if (latestAccepted != null && !report.asOn.isAfter(latestAccepted)) {
+            throw new IllegalArgumentException("Summary statement is as on " + report.asOn
+                    + ", but an accepted import already runs to " + latestAccepted
+                    + ". The accepted data is newer, so this summary was not imported.");
         }
 
         MfImportBatch batch = new MfImportBatch();
@@ -176,8 +169,8 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
         }
         reviewRows.saveAll(staged);
         Totals sums = total(staged);
-        boolean green = within(report.totalCost, sums.cost) && within(report.totalMarket, sums.market)
-                && !staged.isEmpty() && staged.stream().allMatch(row -> "GREEN".equals(row.getMatchStatus()));
+        boolean green = !staged.isEmpty()
+                && staged.stream().allMatch(row -> "GREEN".equals(row.getMatchStatus()));
         batch.setValidStatus(green ? "GREEN" : "AMBER");
         batches.save(batch);
         return Map.of("batch", batch, "status", batch.getValidStatus(), "lineCount", staged.size(), "asOn", report.asOn);
@@ -210,8 +203,9 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
         MfSummaryReport parsed = readBatch(batch);
         List<MfSummaryReconciliationLine> rows = reviewRows.findByBatchIdAndOwnerPanOrderById(batchId, ownerPan);
         Totals totals = total(rows);
-        boolean green = within(parsed.totalCost, totals.cost) && within(parsed.totalMarket, totals.market)
-                && !rows.isEmpty() && rows.stream().allMatch(r -> "GREEN".equals(r.getMatchStatus()));
+        // MF_R_V1 2 - no tolerance: the data is captured as printed, the only
+        // thing left to review is whether every row resolved its AMC.
+        boolean green = !rows.isEmpty() && rows.stream().allMatch(r -> "GREEN".equals(r.getMatchStatus()));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("batch", batch);
         result.put("asOn", parsed.asOn);
@@ -223,10 +217,9 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
         result.put("actualMarket", totals.market);
         result.put("costDifference", totals.cost.subtract(parsed.totalCost));
         result.put("marketDifference", totals.market.subtract(parsed.totalMarket));
-        result.put("tolerancePercent", TOLERANCE_PERCENT);
         result.put("status", green ? "GREEN" : "AMBER");
-        result.put("note", green ? "Summary totals match within ±0.01%."
-                : "Review unresolved AMC labels and totals; differences are outside ±0.01%.");
+        result.put("note", green ? "Every summary row resolved its AMC and scheme."
+                : "Review the unresolved AMC / scheme labels before accepting.");
         return result;
     }
 
@@ -250,9 +243,12 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             }
         }
         Totals sums = total(rows);
-        if (rows.isEmpty() || !within(parsed.totalCost, sums.cost) || !within(parsed.totalMarket, sums.market)) {
-            throw new IllegalArgumentException("Summary totals do not match the PDF within ±0.01%; correct the row data before accepting.");
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("There is no summary row to accept.");
         }
+        // MF_R_V1 1 - only the report ending latest owns the summary and the
+        // scheme balances; an older summary can still add a new scheme.
+        boolean newest = isLatest(parsed.asOn, ownerPan);
 
         Map<String, MfFolio> folioIndex = new HashMap<>();
         Map<Long, MfFolio> foliosById = new HashMap<>();
@@ -331,20 +327,28 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
                 if (row.getIsin() != null) scheme.setIsin(row.getIsin());
             }
             scheme.setRefreshFrom("SUMMARY_STATEMENT");
-            scheme.setCloseUnits(row.getUnits());
-            scheme.setCloseCalculated(row.getUnits());
+            if (newest) {
+                scheme.setCloseUnits(row.getUnits());
+                scheme.setCloseCalculated(row.getUnits());
+            }
             scheme = schemes.save(scheme);
             schemeIndex.put(schemeKey(folio.getFolioNo(), row.getIsin(), row.getScheme()), scheme);
 
             MfFolioSchemeValuation valuation = valuationIndex.getOrDefault(scheme.getId(), new MfFolioSchemeValuation());
-            valuation.setOwnerPan(ownerPan);
-            valuation.setSchemeId(scheme.getId());
-            valuation.setValueDate(row.getNavDate() == null ? parsed.asOn : row.getNavDate());
-            valuation.setNav(row.getPrice());
-            valuation.setCostValue(row.getCostValue());
-            valuation.setMarketValue(row.getMarketValue());
-            valuations.save(valuation);
-            valuationIndex.put(scheme.getId(), valuation);
+            // MF_R_V1 4 - the most recent value date of every scheme wins
+            LocalDate valueDate = row.getNavDate() == null ? parsed.asOn : row.getNavDate();
+            boolean newerValue = valueDate != null && (valuation.getValueDate() == null
+                    || !valueDate.isBefore(valuation.getValueDate()));
+            if (newerValue) {
+                valuation.setOwnerPan(ownerPan);
+                valuation.setSchemeId(scheme.getId());
+                valuation.setValueDate(valueDate);
+                valuation.setNav(row.getPrice());
+                valuation.setCostValue(row.getCostValue());
+                valuation.setMarketValue(row.getMarketValue());
+                valuations.save(valuation);
+                valuationIndex.put(scheme.getId(), valuation);
+            }
             folio.setAmcId(amc.getId());
             folio.setRefreshFrom("SUMMARY_STATEMENT");
             folios.save(folio);
@@ -355,40 +359,60 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             row.setAmc(amc.getName());
         }
 
-        summaries.deleteByOwner(ownerPan);
-        Map<Long, Totals> byAmc = new LinkedHashMap<>();
-        for (MfSummaryReconciliationLine row : rows) {
-            MfAmc amc = findOrCreateAmc(row.getAmc());
-            row.setAmcId(amc.getId());
-            Totals sum = byAmc.computeIfAbsent(amc.getId(), x -> new Totals());
-            sum.cost = sum.cost.add(nvl(row.getCostValue()));
-            sum.market = sum.market.add(nvl(row.getMarketValue()));
+        if (newest) {                             // MF_R_V1 1 - latest end date wins
+            summaries.deleteByOwner(ownerPan);
+            Map<Long, Totals> byAmc = new LinkedHashMap<>();
+            for (MfSummaryReconciliationLine row : rows) {
+                MfAmc amc = findOrCreateAmc(row.getAmc());
+                row.setAmcId(amc.getId());
+                Totals sum = byAmc.computeIfAbsent(amc.getId(), x -> new Totals());
+                sum.cost = sum.cost.add(nvl(row.getCostValue()));
+                sum.market = sum.market.add(nvl(row.getMarketValue()));
+            }
+            for (Map.Entry<Long, Totals> entry : byAmc.entrySet()) {
+                MfPortfolioSummary summary = new MfPortfolioSummary();
+                summary.setOwnerPan(ownerPan);
+                summary.setAmcId(entry.getKey());
+                summary.setCostValue(entry.getValue().cost);
+                summary.setMarketValue(entry.getValue().market);
+                summary.setMatchCondition("SUMMARY_STATEMENT");
+                summary.setRefreshFrom("SUMMARY_STATEMENT");
+                summaries.save(summary);
+            }
+            MfPortfolioSummary total = new MfPortfolioSummary();
+            total.setOwnerPan(ownerPan);
+            total.setCostValue(sums.cost);
+            total.setMarketValue(sums.market);
+            total.setMatchCondition("SUMMARY_STATEMENT");
+            total.setRefreshFrom("SUMMARY_STATEMENT");
+            total.setTotal(true);
+            summaries.save(total);
         }
-        for (Map.Entry<Long, Totals> entry : byAmc.entrySet()) {
-            MfPortfolioSummary summary = new MfPortfolioSummary();
-            summary.setOwnerPan(ownerPan);
-            summary.setAmcId(entry.getKey());
-            summary.setCostValue(entry.getValue().cost);
-            summary.setMarketValue(entry.getValue().market);
-            summary.setMatchCondition("SUMMARY_STATEMENT");
-            summary.setRefreshFrom("SUMMARY_STATEMENT");
-            summaries.save(summary);
-        }
-        MfPortfolioSummary total = new MfPortfolioSummary();
-        total.setOwnerPan(ownerPan);
-        total.setCostValue(sums.cost);
-        total.setMarketValue(sums.market);
-        total.setMatchCondition("SUMMARY_STATEMENT");
-        total.setRefreshFrom("SUMMARY_STATEMENT");
-        total.setTotal(true);
-        summaries.save(total);
 
         reviewRows.saveAll(rows);
         batch.setStatus("ACCEPTED");
         batch.setValidStatus("GREEN");
         batch.setAcceptedAt(LocalDateTime.now());
         batches.save(batch);
-        return Map.of("batch", batch, "folios", folioIndex.size(), "schemes", rows.size(), "status", "GREEN");
+        return Map.of("batch", batch, "folios", folioIndex.size(), "schemes", rows.size(),
+                "status", "GREEN", "summaryUpdated", newest);
+    }
+
+    /**
+     * MF_R_V1 1 - did an accepted import already end later than this date?
+     */
+    private boolean isLatest(LocalDate asOn, String ownerPan) {
+        LocalDate acceptedTo = latestEndDate(ownerPan);
+        return acceptedTo == null || asOn == null || !asOn.isBefore(acceptedTo);
+    }
+
+    /** The end date of the accepted import that runs furthest into the future. */
+    private LocalDate latestEndDate(String ownerPan) {
+        return batches.findByPanAndStatusOrderByUploadedAtDesc(ownerPan, "ACCEPTED").stream()
+                .map(MfImportBatch::getReportTo)
+                .filter(Objects::nonNull)
+                .max(LocalDate::compareTo)
+                .orElse(null);
     }
 
     private static MfFolio findRelatedFolio(String candidate, java.util.Collection<MfFolio> existing) {
@@ -432,15 +456,6 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             total.market = total.market.add(nvl(line.getMarketValue()));
         }
         return total;
-    }
-
-    private static boolean within(BigDecimal expected, BigDecimal actual) {
-        BigDecimal e = nvl(expected);
-        BigDecimal a = nvl(actual);
-        BigDecimal base = e.abs().max(a.abs());
-        if (base.signum() == 0) return true;
-        return a.subtract(e).abs().compareTo(base.multiply(TOLERANCE_PERCENT)
-                .divide(new BigDecimal("100"), 8, RoundingMode.HALF_UP)) <= 0;
     }
 
     private static String emailKey(String value) { return value == null ? "" : value.trim().toLowerCase(Locale.ROOT); }

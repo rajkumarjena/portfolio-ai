@@ -1,7 +1,9 @@
 package com.artech.portfolio.mf;
 
-import com.artech.portfolio.mf.entity.MfFolioSchemeTransaction;
+import com.artech.portfolio.mf.entity.MfFolioScheme;
+import com.artech.portfolio.mf.entity.MfFolioSchemeValuation;
 import com.artech.portfolio.mf.entity.MfImportBatch;
+import com.artech.portfolio.mf.entity.MfPortfolioSummary;
 import com.artech.portfolio.mf.parser.KfCasParser;
 import com.artech.portfolio.mf.repository.MfAmcRepository;
 import com.artech.portfolio.mf.repository.MfFolioRepository;
@@ -24,9 +26,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -39,8 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * End to end check of the KFINTECH upload of MF.md 1-3 / 9 / 10 / 12 / 13
  * against the statement supplied with the specification: read the report, stage
- * it, book the ADJUSTED rows of a first import, reconcile it against the
- * accepted data and accept it.
+ * it, reconcile it against the accepted data and accept it.
  *
  * <p>The datasource is a throw away sqlite file under target/, so neither the
  * developer's database nor another test is touched.</p>
@@ -60,7 +63,13 @@ class MfImportFlowTest {
     private static final Path SUPERSET = Path.of("consolidated_account_stmt_01-09-01-25-10-26.pdf");
     /** MF_V3 2 - 14-May-2025 to 23-Oct-2025, entirely inside the superset. */
     private static final Path SUBSET = Path.of("consolidated_account_stmt_14-05-25-23-10-25.pdf");
+    /** MF_R_V1 1/4 - three statements of the same portfolio with different periods. */
+    private static final Path NEWEST = Path.of("01Oct2025Til02Dec2026.pdf");
+    private static final Path OLDEST = Path.of("1stJan2022To31stDec2024.pdf");
+    private static final Path MIDDLE = Path.of("1stOct2024Till30thSept2025.pdf");
     private static final String PASSWORD = "Anmol$09";
+    /** Password of the three MF_R_V1 sample statements. */
+    private static final String SAMPLE_PASSWORD = "Ratan$09";
 
     /**
      * MF_V3 4 - a statement may only be uploaded by the client whose PAN it
@@ -176,12 +185,12 @@ class MfImportFlowTest {
     void uploadReconcileAndAccept() throws Exception {
         byte[] pdf = Files.readAllBytes(REPORT);
 
-        // 1 - a first upload stages the report and books the ADJUSTED rows
+        // 1 - a first upload stages the report exactly as it is printed
         Map<String, Object> first = importService.importFile(OWNER, REPORT.getFileName().toString(), pdf, PASSWORD);
         MfImportBatch batch = (MfImportBatch) first.get("batch");
         assertTrue(Boolean.TRUE.equals(first.get("firstImport")));
         assertTrue(batch.getTxnCount() > 2000, "every ledger row is staged: " + batch.getTxnCount());
-        assertTrue(batch.getAdjustedCount() > 0, "a first import books the adjusted rows");
+        assertEquals(0, batch.getAdjustedCount(), "no threshold or ADJUSTED row is booked any more");
         assertTrue(batch.getFolioCount() > 0 && batch.getSchemeCount() > 0);
         // MF_V2 1 - the period shown is the one printed in the page header
         assertEquals(LocalDate.of(2007, 1, 25), batch.getReportFrom(),
@@ -190,40 +199,49 @@ class MfImportFlowTest {
         assertFalse(tmpFolioRepository.findByOwnerPanOrderByFolioNo(OWNER).isEmpty());
         assertFalse(tmpTransactionRepository.findByOwnerPan(OWNER).isEmpty());
         assertTrue(tmpTransactionRepository.findByOwnerPan(OWNER).stream()
-                .anyMatch(t -> "ADJUSTED".equals(t.getType())), "staging holds the adjusted rows");
+                .noneMatch(t -> "ADJUSTED".equals(t.getType())), "no adjusted row is staged");
         assertTrue(tmpTransactionRepository.findByOwnerPan(OWNER).stream()
                 .allMatch(t -> t.getTxnDate() != null), "every staged row carries a date");
 
-        // 2 - the five reconciliation reports of MF.md 12
+        // 2 - the four reconciliation reports of MF_R_V2
         Map<String, Object> report = reconciliationService.report(batch.getId(), OWNER);
         assertNotNull(report.get("status"));
         assertFalse(Boolean.TRUE.equals(report.get("hasAcceptedData")), "nothing is accepted yet");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> reports = (List<Map<String, Object>>) report.get("reports");
-        assertEquals(5, reports.size(), "reports 1 to 5");
+        assertEquals(4, reports.size(),
+                "AMC, new schemes, new transactions, valuation updates (MF_R_V2 14)");
         for (Map<String, Object> one : reports) {
             assertNotNull(one.get("rows"), "report " + one.get("id") + " carries rows");
             assertNotNull(one.get("status"), "report " + one.get("id") + " carries a colour code");
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> counts = (Map<String, Object>) report.get("counts");
-        assertEquals(tmpTransactionRepository.findByOwnerPan(OWNER).size() - batch.getAdjustedCount(),
-                counts.get("newTransactions"), "every non adjusted row of a first import is new");
-        assertEquals(0, counts.get("missingTransactions"), "a first import loses nothing");
+        assertEquals(tmpTransactionRepository.findByOwnerPan(OWNER).size(),
+                counts.get("newTransactions"), "every row of a first import is new");
+        assertFalse(counts.containsKey("missingTransactions"),
+                "the missing / out of sequence report is gone (MF_R_V2 3)");
 
-        // MF_V2 2/4 - reports 1 and 3 carry the AMC of every row, and the
+        // MF_V2 2/4 - reports 1 and 4 carry the AMC of every row, and the
         // scheme column holds "folio number | scheme name", so the screen can
         // filter on date / folio # / scheme / AMC.
-        List<Map<String, Object>> newTxns = rowsOf(reports, 1);
+        List<Map<String, Object>> newTxns = rowsOf(reports, 3);
         assertFalse(newTxns.isEmpty(), "a first import brings new transactions");
         assertTrue(newTxns.stream().allMatch(r -> r.get("amc") != null),
                 "every new transaction carries its folio's AMC");
         assertTrue(newTxns.stream().allMatch(r -> String.valueOf(r.get("scheme")).contains(" | ")),
                 "the scheme column carries folio and scheme name");
-        List<Map<String, Object>> adjusted = rowsOf(reports, 3);
-        assertFalse(adjusted.isEmpty(), "the first import moves the adjusted amounts");
-        assertTrue(adjusted.stream().allMatch(r -> r.get("amc") != null),
-                "every adjusted row carries its folio's AMC");
+        // MF_R_V2 2 - the new schemes are the first section of the report
+        assertFalse(rowsOf(reports, 2).isEmpty(), "a first import brings new schemes");
+        // MF_R_V2 14 - the AMC section is the first one, then the schemes
+        assertEquals("AMC", String.valueOf(reports.get(0).get("name")),
+                "the AMC section comes first: " + reports.get(0).get("name"));
+        assertTrue(reports.get(1).get("name").toString().startsWith("New schemes"),
+                "the new schemes are reported second: " + reports.get(1).get("name"));
+        List<Map<String, Object>> valuations = rowsOf(reports, 4);
+        assertFalse(valuations.isEmpty(), "a first import brings the scheme valuations");
+        assertTrue(valuations.stream().allMatch(r -> r.get("amc") != null),
+                "every valuation row carries its folio's AMC");
 
         // 3 - accepting copies the staged report into the permanent tables
         Map<String, Object> accepted = importService.accept(batch.getId(), OWNER);
@@ -254,16 +272,14 @@ class MfImportFlowTest {
         Map<String, Object> second = importService.importFile(OWNER, REPORT.getFileName().toString(), pdf, PASSWORD);
         assertFalse(Boolean.TRUE.equals(second.get("firstImport")), "the data is already accepted");
         MfImportBatch secondBatch = (MfImportBatch) second.get("batch");
-        assertEquals(0, secondBatch.getAdjustedCount(), "only a first import books adjusted rows");
+        assertEquals(0, secondBatch.getAdjustedCount(), "no ADJUSTED row is ever booked");
 
         Map<String, Object> again = reconciliationService.report(secondBatch.getId(), OWNER);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> againReports = (List<Map<String, Object>>) again.get("reports");
-        assertEquals(0, rowCount(againReports, 1), "the same report brings no new transaction");
-        assertEquals(0, rowCount(againReports, 3), "the adjusted amount is unchanged");
-        assertEquals(0, rowCount(againReports, 4), "no transaction is missing");
-        assertEquals(0, redRows(againReports, 5),
-                "every total is inside the tolerance: " + rowsOf(againReports, 5));
+        assertEquals(0, rowCount(againReports, 2), "no scheme is new");
+        assertEquals(0, rowCount(againReports, 3), "the same report brings no new transaction");
+        assertEquals(0, rowCount(againReports, 4), "the valuation dates are unchanged");
         assertEquals("GREEN", again.get("status"),
                 "re-reading the accepted statement reconciles cleanly: " + again.get("counts"));
 
@@ -277,13 +293,12 @@ class MfImportFlowTest {
         assertEquals("GREEN", cleanAfterDiscard.get("status"));
         @SuppressWarnings("unchecked")
         Map<String, Object> discardedCounts = (Map<String, Object>) cleanAfterDiscard.get("counts");
-        for (String key : List.of("newTransactions", "amcMismatches", "adjustedChanges",
-                "missingTransactions", "failedChecks")) {
+        for (String key : List.of("newSchemes", "newTransactions", "valuationUpdates")) {
             assertEquals(0, ((Number) discardedCounts.get(key)).intValue(), key);
         }
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> discardedReports = (List<Map<String, Object>>) cleanAfterDiscard.get("reports");
-        assertEquals(5, discardedReports.size());
+        assertEquals(4, discardedReports.size());
         assertTrue(discardedReports.stream().allMatch(one -> "green".equals(one.get("status"))
                         && ((List<?>) one.get("rows")).isEmpty()),
                 "a discarded upload has no reconciliation rows");
@@ -291,6 +306,51 @@ class MfImportFlowTest {
         // the import history keeps both uploads (MF.md 17)
         assertEquals(2, importService.listBatches(OWNER).size());
         assertNotNull(importService.parsedJson(secondBatch.getId(), OWNER));
+    }
+
+    // --------------------------------------------------------- MF_R_V2 10/11
+
+    /**
+     * The AMC section comes first, lists every company to reconcile and, when
+     * one is selected, narrows the schemes, transactions and valuations to it;
+     * selecting a scheme then narrows the transactions to that scheme.
+     */
+    @Test
+    void amcSectionComesFirstAndNarrowsTheReportsBelowIt() throws Exception {
+        MfImportBatch batch = (MfImportBatch) importFile(OWNER, REPORT).get("batch");
+        List<Map<String, Object>> reports = reportsOf(reconciliationService.report(batch.getId(), OWNER));
+        assertEquals(4, reports.size(), "AMC, new schemes, new transactions, valuation updates");
+        assertEquals("AMC", reports.get(0).get("name"), "the AMC section is the first one");
+
+        List<Map<String, Object>> amcs = rowsOf(reports, 1);
+        assertFalse(amcs.isEmpty(), "the AMC section lists the companies to reconcile");
+        for (Map<String, Object> row : amcs) {
+            assertNotNull(row.get("amc"));
+            assertTrue(((Number) row.get("schemes")).intValue() > 0,
+                    "every listed AMC carries its schemes: " + row);
+        }
+
+        String amc = String.valueOf(amcs.get(0).get("amc"));
+        List<Map<String, Object>> oneAmc = reportsOf(
+                reconciliationService.report(batch.getId(), OWNER, amc, null));
+        assertFalse(oneAmc.get(0).get("rows") == null, "the AMC report stays readable");
+        List<Map<String, Object>> narrowedSchemes = rowsOf(oneAmc, 2);
+        assertFalse(narrowedSchemes.isEmpty(), "the selected AMC keeps its new schemes");
+        assertTrue(narrowedSchemes.stream().allMatch(r -> amc.equals(r.get("amc"))),
+                "only the selected AMC's schemes are shown");
+        assertTrue(rowsOf(oneAmc, 3).stream().allMatch(r -> amc.equals(r.get("amc"))),
+                "only the selected AMC's transactions are shown");
+
+        String scheme = String.valueOf(narrowedSchemes.get(0).get("scheme"));
+        List<Map<String, Object>> oneScheme = reportsOf(
+                reconciliationService.report(batch.getId(), OWNER, amc, scheme));
+        List<Map<String, Object>> transactions = rowsOf(oneScheme, 3);
+        assertFalse(transactions.isEmpty(), "the selected scheme keeps its transactions");
+        assertTrue(transactions.stream().allMatch(r -> scheme.equals(r.get("scheme"))
+                        && amc.equals(r.get("amc"))),
+                "only the selected scheme's transactions are shown");
+        assertTrue(rowsOf(oneScheme, 4).stream().allMatch(r -> scheme.equals(r.get("scheme"))),
+                "only the selected scheme's valuation is shown");
     }
 
     // -------------------------------------------------------------- MF_V3 4
@@ -347,21 +407,18 @@ class MfImportFlowTest {
         assertFalse(Boolean.TRUE.equals(second.get("firstImport")), "the data is already accepted");
 
         Map<String, Object> report = reconciliationService.report(subset.getId(), OWNER);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> coverage = (Map<String, Object>) report.get("coverage");
-        assertTrue(Boolean.TRUE.equals(coverage.get("covered")),
-                "the accepted statement spans the upload: " + coverage);
+        assertEquals(Boolean.FALSE, report.get("summaryWillUpdate"),
+                "an older statement cannot refresh the summary: " + report.get("note"));
         assertEquals("GREEN", report.get("status"),
                 "a subset of the accepted statement reconciles clean: " + report.get("counts"));
         @SuppressWarnings("unchecked")
         Map<String, Object> counts = (Map<String, Object>) report.get("counts");
-        for (String key : List.of("newTransactions", "missingTransactions", "adjustedChanges",
-                "amcMismatches", "failedChecks")) {
+        for (String key : List.of("newSchemes", "newTransactions", "valuationUpdates")) {
             assertEquals(0, ((Number) counts.get(key)).intValue(), key);
         }
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> reports = (List<Map<String, Object>>) report.get("reports");
-        assertEquals(5, reports.size());
+        assertEquals(4, reports.size());
         for (Map<String, Object> one : reports) {
             assertEquals(0, ((List<?>) one.get("rows")).size(),
                     "report " + one.get("id") + " carries no record");
@@ -381,36 +438,17 @@ class MfImportFlowTest {
                 "MF_V5 refreshes the snapshot and marks it as sourced from the accepted detail report");
     }
 
-    /** MF_V3 3 - the one red case: a row inside the period the data on file lost. */
-    @Test
-    void acceptedTransactionLostInsideTheUploadsPeriodStaysRed() throws Exception {
-        MfImportBatch superset = (MfImportBatch) importFile(OWNER, SUPERSET).get("batch");
-        importService.accept(superset.getId(), OWNER);
-        MfImportBatch subset = (MfImportBatch) importFile(OWNER, SUBSET).get("batch");
-
-        MfFolioSchemeTransaction lost = transactionRepository.findByOwnerPan(OWNER).stream()
-                .filter(t -> t.getTxnDate() != null
-                        && !t.getTxnDate().isBefore(LocalDate.of(2025, 5, 14))
-                        && !t.getTxnDate().isAfter(LocalDate.of(2025, 10, 23)))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("no ledger row inside the subset period"));
-        transactionRepository.deleteById(lost.getId());
-
-        Map<String, Object> report = reconciliationService.report(subset.getId(), OWNER);
-        assertEquals("RED", report.get("status"));
-        List<Map<String, Object>> missing = rowsOf(reportsOf(report), 4);
-        assertFalse(missing.isEmpty(), "the lost transaction is reported");
-        assertTrue(missing.stream().allMatch(r -> r.get("amc") != null),
-                "every report 4 row carries its folio's AMC for the filter");
-        assertTrue(missing.stream().allMatch(r -> String.valueOf(r.get("scheme")).contains(" | ")),
-                "the scheme column carries folio and scheme name");
-    }
-
     // -------------------------------------------------------------- utilities
 
     private Map<String, Object> importFile(String owner, Path statement) throws Exception {
         return importService.importFile(owner, statement.getFileName().toString(),
                 Files.readAllBytes(statement), PASSWORD);
+    }
+
+    /** The MF_R_V2 samples (`01Oct2025Til02Dec2026.pdf` and the older two) use this password. */
+    private Map<String, Object> importSample(String owner, Path statement) throws Exception {
+        return importService.importFile(owner, statement.getFileName().toString(),
+                Files.readAllBytes(statement), SAMPLE_PASSWORD);
     }
 
     @SuppressWarnings("unchecked")
@@ -432,8 +470,107 @@ class MfImportFlowTest {
                 .orElse(List.of());
     }
 
-    /** Report 5 always prints its checks; only a red one is a failure. */
-    private static long redRows(List<Map<String, Object>> reports, int reportId) {
-        return rowsOf(reports, reportId).stream().filter(r -> "red".equals(r.get("tone"))).count();
+    // --------------------------------------------------------- MF_R_V2 4/5
+
+    /**
+     * The summary always holds the report whose period ends closest to today and
+     * a scheme keeps the most recent value date: an older upload that arrives
+     * later only adds the transactions and schemes it is missing.
+     */
+    @Test
+    void olderStatementKeepsSummaryAndValuationOfTheNewestOne() throws Exception {
+        MfImportBatch newest = (MfImportBatch) importSample(OWNER, NEWEST).get("batch");
+        assertEquals(LocalDate.of(2026, 12, 2), newest.getReportTo());
+        importService.accept(newest.getId(), OWNER);
+        Map<String, BigDecimal> summary = summarySnapshot();
+        Map<Long, LocalDate> valueDates = valuationDates();
+        int acceptedTxns = transactionRepository.findByOwnerPan(OWNER).size();
+        assertFalse(summary.isEmpty(), "the newest statement fills mf_portfolio_summary");
+        assertFalse(valueDates.isEmpty(), "the newest statement fills the valuations");
+
+        MfImportBatch oldest = (MfImportBatch) importSample(OWNER, OLDEST).get("batch");
+        assertEquals(LocalDate.of(2024, 12, 31), oldest.getReportTo());
+        Map<String, Object> report = reconciliationService.report(oldest.getId(), OWNER);
+        assertEquals(Boolean.FALSE, report.get("summaryWillUpdate"),
+                "an accepted statement ends later than this upload");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> counts = (Map<String, Object>) report.get("counts");
+        assertTrue(((Number) counts.get("newTransactions")).intValue() > 0,
+                "the older period brings transactions the newest one does not carry");
+        // MF_R_V1 4 - a scheme whose 2018 valuation is on file may move forward
+        // to this longer period's 2024 value date, but never back in time.
+        for (Map<String, Object> row : rowsOf(reportsOf(report), 4)) {
+            String previous = String.valueOf(row.get("previousDate"));
+            String next = String.valueOf(row.get("newDate"));
+            if (!previous.isEmpty() && !next.isEmpty()) {
+                assertTrue(next.compareTo(previous) >= 0,
+                        "valuation moved back from " + previous + " to " + next);
+            }
+        }
+
+        Map<String, Object> accepted = importService.accept(oldest.getId(), OWNER);
+        assertEquals(Boolean.FALSE, accepted.get("summaryUpdated"));
+        assertTrue(transactionRepository.findByOwnerPan(OWNER).size() > acceptedTxns,
+                "the new transactions of the older period are captured");
+        assertSameSummary(summary, "mf_portfolio_summary keeps the newest statement's figures");
+        assertNoValuationMovedBack(valueDates);
+
+        MfImportBatch middle = (MfImportBatch) importSample(OWNER, MIDDLE).get("batch");
+        assertEquals(LocalDate.of(2025, 9, 30), middle.getReportTo());
+        Map<String, Object> middleReport = reconciliationService.report(middle.getId(), OWNER);
+        assertEquals(Boolean.FALSE, middleReport.get("summaryWillUpdate"));
+        importService.accept(middle.getId(), OWNER);
+        assertSameSummary(summary, "a statement ending in 2025 still cannot move the 2026 summary");
+        assertNoValuationMovedBack(valueDates);
+    }
+
+    /** MF_R_V1 1 - the summary must still hold the same rows and the same money. */
+    private void assertSameSummary(Map<String, BigDecimal> before, String message) {
+        Map<String, BigDecimal> after = summarySnapshot();
+        assertEquals(before.keySet(), after.keySet(), message);
+        for (Map.Entry<String, BigDecimal> entry : before.entrySet()) {
+            BigDecimal now = after.get(entry.getKey());
+            assertTrue(now != null && (entry.getValue() == null ? now == null
+                            : entry.getValue().compareTo(now) == 0),
+                    message + " (row " + entry.getKey() + ")");
+        }
+    }
+
+    /** Market value of every summary row, keyed by AMC (0 for the total row). */
+    private Map<String, BigDecimal> summarySnapshot() {
+        Map<String, BigDecimal> rows = new LinkedHashMap<>();
+        for (MfPortfolioSummary row : summaryRepository.findByOwnerPanOrderByAmc(OWNER)) {
+            rows.put(row.isTotal() ? "TOTAL" : String.valueOf(row.getAmcId()), row.getMarketValue());
+        }
+        return rows;
+    }
+
+    /** Value date of every accepted scheme valuation, keyed by scheme id. */
+    private Map<Long, LocalDate> valuationDates() {
+        Map<Long, LocalDate> dates = new LinkedHashMap<>();
+        List<Long> schemeIds = schemeRepository.findByOwnerPan(OWNER).stream()
+                .map(MfFolioScheme::getId).toList();
+        if (schemeIds.isEmpty()) {
+            return dates;
+        }
+        for (MfFolioSchemeValuation value : valuationRepository.findBySchemeIdIn(schemeIds)) {
+            dates.put(value.getSchemeId(), value.getValueDate());
+        }
+        return dates;
+    }
+
+    /** MF_R_V1 4 - no later import may move a value date back in time. */
+    private void assertNoValuationMovedBack(Map<Long, LocalDate> before) {
+        Map<Long, LocalDate> after = valuationDates();
+        assertFalse(after.isEmpty(), "the valuations are still on file");
+        for (Map.Entry<Long, LocalDate> entry : after.entrySet()) {
+            LocalDate was = before.get(entry.getKey());
+            if (was == null || entry.getValue() == null) {
+                continue;
+            }
+            assertFalse(entry.getValue().isBefore(was),
+                    "valuation of scheme " + entry.getKey() + " moved back from " + was
+                            + " to " + entry.getValue());
+        }
     }
 }

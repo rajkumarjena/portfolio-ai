@@ -5,8 +5,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
 /**
- * Accepted ledger row of a scheme holding (MF.md 7g) - the ADJUSTED rows of
- * the first import live here too (MF.md 10).
+ * Accepted ledger row of a scheme holding (MF.md 7g) - captured exactly as
+ * the statement prints it (MF_R_V1 2).
  * {@link com.artech.portfolio.mf.entity.tmp.MfTmpTransaction} is its temporary twin.
  */
 @Entity
