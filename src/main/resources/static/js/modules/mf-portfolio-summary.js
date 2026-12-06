@@ -89,7 +89,7 @@
             rangeNote.textContent = data.derived
                 ? 'Investments and market value are derived from the transactions between '
                     + (data.from || 'the first transaction') + ' and ' + (data.to || 'today')
-                    + ': cost is the sum of the amounts and market value is the units of that range times the last NAV of the range.'
+                    + ': cost is the sum of the amounts and market value is the units of that range times the latest NAV of each scheme.'
                 : '';
             message.style.display = rows.length ? 'none' : 'block';
             message.textContent = rows.length ? '' : 'No accepted mutual fund portfolio is available for this selection. Import and accept a statement first.';

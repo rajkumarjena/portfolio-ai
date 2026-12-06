@@ -110,9 +110,9 @@
             <div class="card ${gain >= 0 ? 'green' : 'red'}"><div class="label">Gain / Loss (₹)</div>
                 <div class="value ${gain >= 0 ? 'pos' : 'neg'}">${money(gain)}</div></div>`;
         rangeNote.textContent = data.derived
-            ? 'Cost and market value cover ' + (data.from || 'the first transaction') + ' to '
-                + (data.to || 'today') + ': cost is the sum of the amounts, market value is the units of '
-                + 'that range times the last NAV of the range for each scheme.'
+            ? 'Cost is the sum of the amounts between ' + (data.from || 'the first transaction') + ' and '
+                + (data.to || 'today') + '; market value is the units of that range times each scheme\'s '
+                + 'latest NAV of the valuation statement, so the range never changes the NAV or its date.'
             : '';
         fillSchemes(data.schemeNames || []);
         document.querySelector('#schemeTable tbody').innerHTML = (data.schemes || []).map(row => `<tr>

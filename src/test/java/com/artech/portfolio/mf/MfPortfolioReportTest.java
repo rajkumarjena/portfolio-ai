@@ -127,16 +127,54 @@ class MfPortfolioReportTest {
         assertEquals(Boolean.TRUE, ranged.get("derived"));
         @SuppressWarnings("unchecked") List<Map<String, Object>> rows = (List<Map<String, Object>>) ranged.get("rows");
         assertEquals(1, rows.size());
-        // cost = 100 + 200, market = (10 + 5) units x the last NAV of the range (14)
+        // cost = 100 + 200, market = (10 + 5) units x the latest valuation NAV (13.5),
+        // never the NAV (14) printed against the transactions of the range (MFR_V3 1)
         assertEquals(0, new BigDecimal("300").compareTo((BigDecimal) rows.get(0).get("costValue")));
-        assertEquals(0, new BigDecimal("210").compareTo((BigDecimal) rows.get(0).get("marketValue")));
+        assertEquals(0, new BigDecimal("202.50").compareTo((BigDecimal) rows.get(0).get("marketValue")));
         assertEquals(2L, rows.get(0).get("txnCount"));
         @SuppressWarnings("unchecked") Map<String, Object> total = (Map<String, Object>) ranged.get("total");
         assertEquals(0, new BigDecimal("300").compareTo((BigDecimal) total.get("costValue")));
-        assertEquals(0, new BigDecimal("210").compareTo((BigDecimal) total.get("marketValue")));
+        assertEquals(0, new BigDecimal("202.50").compareTo((BigDecimal) total.get("marketValue")));
 
         Map<String, Object> emptyRange = report.summary(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31), null);
         assertEquals(0, ((List<?>) emptyRange.get("rows")).size(), "a range without movements has no AMC row");
+    }
+
+    /**
+     * MFR_V3 1/2: a date range never rewinds the NAV - both the detail page
+     * and the all-transactions page use the newest valuation row of the scheme
+     * (2026-12-04 / 137.44 in the reported case), not the ledger of the range.
+     */
+    @Test
+    void keepsTheLatestValuationNavWhateverTheRangeIs() {
+        Long amcId = seedAmc();
+        MfFolioScheme scheme = seedScheme(OWNER, amcId, "V-1", "Valuation Scheme", "INF000VALUT1");
+        saveValuation(OWNER, scheme.getId(), "2025-12-16", "1198.80", "1198.80", "119.88");
+        saveValuation(OWNER, scheme.getId(), "2026-12-04", "1374.40", "1374.40", "137.44");
+        saveTxn(OWNER, scheme.getId(), "2025-01-10", "PURCHASE", "First purchase", "10", "1000", "100");
+
+        authenticate(OWNER);
+        Map<String, Object> detail = report.detail(amcId, LocalDate.of(2025, 1, 1),
+                LocalDate.of(2025, 12, 31), null, 1, 50);
+        @SuppressWarnings("unchecked") List<Map<String, Object>> schemeRows =
+                (List<Map<String, Object>>) detail.get("schemes");
+        assertEquals(1, schemeRows.size());
+        assertEquals("2026-12-04", schemeRows.get(0).get("navDate"));
+        assertEquals(0, new BigDecimal("137.44").compareTo((BigDecimal) schemeRows.get(0).get("nav")));
+        assertEquals(0, new BigDecimal("1374.40")
+                .compareTo((BigDecimal) schemeRows.get(0).get("marketValue")));
+        assertEquals(0, new BigDecimal("1374.40").compareTo((BigDecimal) detail.get("marketValue")));
+        assertEquals(0, new BigDecimal("1000").compareTo((BigDecimal) detail.get("costValue")));
+
+        // MFR_V3 2: the all-transactions market value is the units of the range
+        // times each scheme's newest valuation NAV, whatever the range is
+        Map<String, Object> ledger = report.transactions(LocalDate.of(2025, 1, 1),
+                LocalDate.of(2025, 12, 31), null, null, null, 1, 50);
+        assertEquals(0, new BigDecimal("1374.40").compareTo(
+                (BigDecimal) ((Map<?, ?>) ledger.get("totals")).get("marketValue")));
+        Map<String, Object> openRange = report.transactions(null, null, null, null, null, 1, 50);
+        assertEquals(0, new BigDecimal("1374.40").compareTo(
+                (BigDecimal) ((Map<?, ?>) openRange.get("totals")).get("marketValue")));
     }
 
     /** MFR_V9 3/4/7: the AMC and scheme filters narrow every report. */

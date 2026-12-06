@@ -104,7 +104,7 @@
         rangeNote.textContent = data.derived
             ? 'Showing ' + (data.from || 'the first transaction') + ' to ' + (data.to || 'today')
                 + '. Net investment is the sum of the amounts; market value is the units of the range '
-                + 'times the last NAV of each scheme in the range.'
+                + 'times each scheme\'s latest NAV of the valuation statement.'
             : '';
     }
 
