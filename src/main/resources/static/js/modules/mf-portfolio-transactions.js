@@ -4,6 +4,9 @@
     // the signed-in client, filtered by date range / AMC / scheme / text. One
     // page of 50 rows is drawn inside a vertically scrolling table with numbered
     // page controls underneath, so a ledger of thousands of rows stays navigable.
+    // MFR_V3 4.c - the "Hide zero value records" check box hides any row of the
+    // page whose unit or amount is zero. It only hides rows: the summary cards
+    // and the paging stay as the server reported them.
     const PAGE_SIZE = 50;
     const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const number = value => Number(value || 0);
@@ -21,8 +24,15 @@
     const rangeNote = document.getElementById('rangeNote');
     const amcSelect = document.getElementById('amcFilter');
     const schemeSelect = document.getElementById('schemeFilter');
+    const hideZero = document.getElementById('hideZeroRecords');
     const state = {from:'', to:'', amcId:'', scheme:'', search:'',
         page:1, pages:1, total:0, busy:false};
+    /** Rows of the last response, before the zero-value check box is applied. */
+    let lastRows = [];
+
+    /** A row with no units or no amount is hidden when the check box is on. */
+    const hasNoValue = row => number(row.units) === 0 || number(row.amount) === 0;
+    const hideZeroChecked = () => !!(hideZero && hideZero.checked);
 
     function requestUrl(page) {
         const params = new URLSearchParams({page: String(page), size: String(PAGE_SIZE)});
@@ -58,7 +68,8 @@
             fillOptions(data.amcs || [], data.schemeNames || []);
             renderSummary(data.totals || {});
             renderRange(data);
-            renderRows(data.rows || []);
+            lastRows = data.rows || [];
+            renderRows();
             const paging = data.pagination || {};
             state.page = page;
             state.total = paging.total || 0;
@@ -74,7 +85,8 @@
         }
     }
 
-    function renderRows(rows) {
+    function renderRows() {
+        const rows = hideZeroChecked() ? lastRows.filter(row => !hasNoValue(row)) : lastRows;
         txnBody.innerHTML = rows.map(row => {
             const debit = number(row.amount) < 0;
             return `<tr>
@@ -85,6 +97,10 @@
                 <td class="amt ${debit ? 'neg' : ''}">${amountText(row.amount)}</td>
                 <td class="amt">${unitsText(row.balance)}</td></tr>`;
         }).join('');
+        if (!rows.length && lastRows.length) {
+            txnBody.innerHTML = '<tr><td colspan="10" class="muted">Every transaction of this page has '
+                + 'a zero unit or amount - clear the "Hide zero value records" check box to show them.</td></tr>';
+        }
         scrollBox.scrollTop = 0;
     }
 
@@ -162,6 +178,7 @@
     document.getElementById('searchBox').addEventListener('keydown', event => {
         if (event.key === 'Enter') { readFilters(); load(1); }
     });
+    if (hideZero) hideZero.addEventListener('change', renderRows);
 
     // deep links: portfolio row / detail page carry amcId, scheme and the range
     const params = new URLSearchParams(location.search);

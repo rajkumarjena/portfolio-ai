@@ -5,6 +5,11 @@
     // range; the ledger shows one page of 50 rows inside a table that scrolls
     // vertically, with numbered page controls underneath, so a statement with
     // thousands of rows no longer makes the page itself thousands of rows long.
+    // MFR_V3 4.b - two independent check boxes hide rows of this page:
+    // "Hide zero unit schemes" hides a scheme row whose units in range is zero,
+    // "Hide zero value transactions" hides a ledger row whose units is negative
+    // or zero, or whose amount is zero (a dash counts as zero). They only hide
+    // rows: the cards, the page size and the paging stay as the server sent them.
     const PAGE_SIZE = 50;
     const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const number = value => Number(value || 0);
@@ -20,12 +25,25 @@
     const pager = document.getElementById('transactionPager');
     const scrollBox = document.getElementById('transactionScroll');
     const schemeSelect = document.getElementById('schemeFilter');
+    const hideZeroSchemes = document.getElementById('hideZeroSchemes');
+    const hideZeroTransactions = document.getElementById('hideZeroTransactions');
     const txnBody = document.querySelector('#transactionTable tbody');
+    const schemeBody = document.querySelector('#schemeTable tbody');
     const state = {
         amcId: new URLSearchParams(location.search).get('amcId') || '',
         from: '', to: '', scheme: '',
         page: 1, pages: 1, total: 0, busy: false
     };
+    /** Rows of the last response, before the zero-value check box is applied. */
+    let lastSchemes = [];
+    let lastTransactions = [];
+
+    /** A scheme row with nothing in range is hidden when its check box is on. */
+    const hasNoSchemeUnits = row => number(row.units) === 0;
+    /** A ledger row with negative or zero units, or zero amount, is hidden. */
+    const hasNoTxnValue = row => number(row.units) <= 0 || number(row.amount) === 0;
+    const hideSchemesChecked = () => !!(hideZeroSchemes && hideZeroSchemes.checked);
+    const hideTransactionsChecked = () => !!(hideZeroTransactions && hideZeroTransactions.checked);
 
     function requestUrl(page) {
         const params = new URLSearchParams({page: String(page), size: String(PAGE_SIZE)});
@@ -115,14 +133,22 @@
                 + 'latest NAV of the valuation statement, so the range never changes the NAV or its date.'
             : '';
         fillSchemes(data.schemeNames || []);
-        document.querySelector('#schemeTable tbody').innerHTML = (data.schemes || []).map(row => `<tr>
+        lastSchemes = data.schemes || [];
+        renderSchemes();
+        syncLinks();
+    }
+
+    function renderSchemes() {
+        const rows = hideSchemesChecked() ? lastSchemes.filter(row => !hasNoSchemeUnits(row)) : lastSchemes;
+        schemeBody.innerHTML = rows.map(row => `<tr>
             <td>${esc(row.folioNo)}</td><td class="left">${esc(row.scheme)}</td><td>${esc(row.isin)}</td>
             <td class="amt">${unitsText(row.closeUnits)}</td><td class="amt">${unitsText(row.units)}</td>
             <td class="amt">${number(row.txnCount).toLocaleString('en-IN')}</td>
             <td>${esc(row.navDate)}</td><td class="amt">${amountText(row.nav)}</td>
             <td class="amt">${amountText(row.costValue)}</td><td class="amt">${amountText(row.marketValue)}</td>
-        </tr>`).join('') || '<tr><td colspan="10" class="muted">No scheme holdings match this selection.</td></tr>';
-        syncLinks();
+        </tr>`).join('') || `<tr><td colspan="10" class="muted">${lastSchemes.length
+            ? 'Every scheme of this selection has zero units in range - clear the "Hide zero unit schemes" check box to show them.'
+            : 'No scheme holdings match this selection.'}</td></tr>`;
     }
 
     function fillSchemes(names) {
@@ -132,12 +158,20 @@
     }
 
     function renderTransactions(rows) {
+        lastTransactions = rows || [];
+        renderTransactionRows();
+    }
+
+    function renderTransactionRows() {
+        const rows = hideTransactionsChecked() ? lastTransactions.filter(row => !hasNoTxnValue(row)) : lastTransactions;
         txnBody.innerHTML = rows.map(row => `<tr>
             <td>${esc(row.date)}</td><td class="left">${esc(row.scheme)}</td><td>${esc(row.type)}</td>
             <td class="left">${esc(row.description)}</td><td class="amt">${unitsText(row.units)}</td>
             <td class="amt">${amountText(row.nav)}</td><td class="amt">${amountText(row.amount)}</td>
             <td class="amt">${unitsText(row.balance)}</td></tr>`).join('')
-            || '<tr><td colspan="8" class="muted">No transactions match this selection.</td></tr>';
+            || `<tr><td colspan="8" class="muted">${lastTransactions.length
+                ? 'Every transaction of this page has negative or zero units, or a zero amount - clear the "Hide zero value transactions" check box to show them.'
+                : 'No transactions match this selection.'}</td></tr>`;
         scrollBox.scrollTop = 0;
     }
 
@@ -180,6 +214,8 @@
     document.getElementById('applyFilters').addEventListener('click', () => { readFilters(); load(1); });
     document.getElementById('resetFilters').addEventListener('click', reset);
     schemeSelect.addEventListener('change', () => { readFilters(); load(1); });
+    if (hideZeroSchemes) hideZeroSchemes.addEventListener('change', renderSchemes);
+    if (hideZeroTransactions) hideZeroTransactions.addEventListener('change', renderTransactionRows);
 
     const params = new URLSearchParams(location.search);
     state.from = params.get('from') || '';

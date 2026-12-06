@@ -8,3 +8,8 @@ Modification to "Mutual Fund Portfolios" -> "details" -> "Mutual Fund Portfolio 
 2. The above mistake is there in "Mutual Funds" -> "Mutual Fund Portfolio - All Transactions" page. The "Market Value of the range (₹)" column should be calculated based on latest nav value of any scheme of any mutual fund. Latest mutual fund scheme's nav value can be found from 'mf_folio_schemes_valuation'. So any date range selected the value of "Market Value of the range (₹)" is sum of all units multipy with its respective scheme's lastest nav value from valuation table.
 
 3. Please use my id "aigpr6090r" password "Anmol$09" to test and run the application and fix the above code and reporting values.
+4. Can you please add a provision in below screens to hide records those report in any table where value is zero "0" i.e. unit value or amount value or investment value is zero, that will have less record for user to validate
+    4.a. please add a check button on Mutual Fund Portfolios page, when user select the check button on page, the records when "Investments" and "Market Value" both zero it will be hide from the screen to be displayed.
+    4.b Same rule above 4.a rule in "Mutual Fund Portfolio Details" page, i.e. add a check button on this page, when user selected the check button any record on this table where unit or amount is zero, it will be hide in page. 
+    4.c. Same and similar change in "Mutual Fund Portfolio - All Transactions", please add a check button on this page, if user select the check button, any record in the report where unit or amount is zero, the record should be hide to displayed.
+
