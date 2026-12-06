@@ -46,9 +46,11 @@
                 <ol class="plain-list">
                     <li>The report is parsed completely before anything is stored, so a
                         failed upload keeps the last good staging data (MF.md 9).</li>
-                    <li>A first upload books the ADJUSTED rows that make the ledger add up
-                        to the statement's own totals (MF.md 10).</li>
-                    <li>Five reconciliation reports show what would change (MF.md 12).</li>
+                    <li>Only the rows the statement prints are captured - no ADJUSTED row
+                        and no threshold is calculated (MF_R_V1 2).</li>
+                    <li>Reconciliation lists the new schemes first, then the new
+                        transactions, then the scheme valuation updates - each row of the
+                        upload is checked against the permanent tables.</li>
                     <li>Only <b>Accept into Portfolio</b> writes the reviewed data (MF.md 13).</li>
                 </ol>
             </div>

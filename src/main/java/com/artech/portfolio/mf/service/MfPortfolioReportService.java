@@ -42,9 +42,15 @@ import java.util.Set;
  * accepted statement snapshot (summary rows and valuations). With one they are
  * derived from the accepted ledger (MFR_V9 5): <b>cost</b> is the sum of the
  * signed amounts inside the range and <b>market value</b> is the units moved
- * inside the range times the last NAV printed in it for that scheme. A range
- * therefore answers "what did I put in and what is it worth for the trades of
- * these dates".</p>
+ * inside the range times the scheme's latest NAV of
+ * {@code mf_folio_schemes_valuation} (MFR_V3 1/2). A range therefore answers
+ * "what did I put in and what is it worth today", and picking a range never
+ * rewinds the NAV date or the NAV of the report.</p>
+ *
+ * <p>MFR_V3: the NAV and its date always come from the valuation statement,
+ * on the detail page as well as on the all-transactions page. A scheme without
+ * any valuation row falls back to the last NAV printed in its own ledger, so an
+ * uploaded statement whose valuation was not accepted still shows a number.</p>
  *
  * <p>The ledger is read once per request for the whole owner and answered from
  * memory - every report needs the scheme/AMC level grouping anyway, and a
@@ -100,7 +106,7 @@ public class MfPortfolioReportService {
         BigDecimal totalMarket = BigDecimal.ZERO;
 
         if (derived) {
-            Map<Long, Sheet> byAmc = derivedByAmc(snap);
+            Map<Long, Sheet> byAmc = derivedByAmc(snap, latestValuations(snap.schemes.keySet()));
             List<Long> ids = byAmc.keySet().stream()
                     .filter(id -> amcId == null || amcId.equals(id))
                     .sorted(Comparator.comparing(id -> Objects.toString(snap.amcName(id), ""),
@@ -173,13 +179,13 @@ public class MfPortfolioReportService {
             MfFolio folio = snap.folioOfScheme(scheme.getId());
             MfFolioSchemeValuation valuation = valuationByScheme.get(scheme.getId());
             Movement movement = movements.getOrDefault(scheme.getId(), new Movement());
+            BigDecimal nav = derived ? navOf(valuation, movement)
+                    : valuation == null ? null : valuation.getNav();
             BigDecimal cost = derived ? movement.amount
                     : valuation == null ? null : valuation.getCostValue();
-            BigDecimal market = derived ? marketValue(movement, valuation)
+            BigDecimal market = derived ? marketOf(movement, nav)
                     : valuation == null ? null : valuation.getMarketValue();
-            BigDecimal nav = derived ? navOf(movement, valuation)
-                    : valuation == null ? null : valuation.getNav();
-            LocalDate navDate = derived ? navDateOf(movement, valuation)
+            LocalDate navDate = derived ? navDateOf(valuation, movement)
                     : valuation == null ? null : valuation.getValueDate();
             schemeRows.add(Map.ofEntries(
                     Map.entry("id", scheme.getId()),
@@ -250,9 +256,15 @@ public class MfPortfolioReportService {
             amount = amount.add(entry.amount());
             units = units.add(nullSafeAmount(entry.txn().getUnits()));
         }
+        // MFR_V3 2: each scheme's units of the range times its latest valuation NAV
+        Map<Long, MfFolioSchemeValuation> valuationByScheme =
+                latestValuations(perScheme.keySet());
         BigDecimal market = BigDecimal.ZERO;
-        for (Movement movement : perScheme.values()) {
-            market = market.add(marketValue(movement, null));
+        for (Map.Entry<Long, Movement> entry : perScheme.entrySet()) {
+            Movement movement = entry.getValue();
+            BigDecimal schemeNav = navOf(valuationByScheme.get(entry.getKey()), movement);
+            BigDecimal schemeMarket = marketOf(movement, schemeNav);
+            market = market.add(schemeMarket == null ? BigDecimal.ZERO : schemeMarket);
         }
 
         int safeSize = pageSize(size);
@@ -385,27 +397,36 @@ public class MfPortfolioReportService {
     }
 
     /** Cost / market / units of every AMC, derived from the ledger (MFR_V9 5). */
-    private static Map<Long, Sheet> derivedByAmc(Snapshot snap) {
+    private static Map<Long, Sheet> derivedByAmc(Snapshot snap,
+            Map<Long, MfFolioSchemeValuation> valuationByScheme) {
         Map<Long, Sheet> byAmc = new LinkedHashMap<>();
         for (Map.Entry<Long, Movement> entry : movementsByScheme(snap).entrySet()) {
             Movement movement = entry.getValue();
-            Sheet sheet = new Sheet(movement.amount, marketValue(movement, null),
-                    movement.units, movement.count);
+            BigDecimal nav = navOf(valuationByScheme.get(entry.getKey()), movement);
+            BigDecimal market = marketOf(movement, nav);
+            Sheet sheet = new Sheet(movement.amount,
+                    market == null ? BigDecimal.ZERO : market, movement.units, movement.count);
             byAmc.merge(snap.amcOfScheme(entry.getKey()), sheet, Sheet::plus);
         }
         return byAmc;
     }
 
+    /**
+     * The scheme's newest valuation row (MFR_V3 1): the whole table is read, not
+     * the range, so a selected range can neither rewind the NAV nor its date.
+     * A newest row without a NAV loses to the newest row that carries one.
+     */
     private Map<Long, MfFolioSchemeValuation> latestValuations(Set<Long> schemeIds) {
         Map<Long, MfFolioSchemeValuation> latest = new HashMap<>();
         if (schemeIds.isEmpty()) {
             return latest;
         }
+        Comparator<MfFolioSchemeValuation> newest = Comparator
+                .nullsFirst(Comparator.comparing(MfFolioSchemeValuation::getValueDate))
+                .thenComparing(valuation -> valuation.getNav() != null);
         for (MfFolioSchemeValuation valuation : valuations.findBySchemeIdIn(schemeIds)) {
             latest.merge(valuation.getSchemeId(), valuation,
-                    (left, right) -> Comparator.nullsFirst(Comparator
-                            .comparing(MfFolioSchemeValuation::getValueDate))
-                            .compare(left, right) >= 0 ? left : right);
+                    (left, right) -> newest.compare(left, right) >= 0 ? left : right);
         }
         return latest;
     }
@@ -484,19 +505,29 @@ public class MfPortfolioReportService {
     }
 
     // -------------------------------------------------------------- values --
-    private static BigDecimal marketValue(Movement movement, MfFolioSchemeValuation valuation) {
-        BigDecimal nav = navOf(movement, valuation);
-        return nav == null ? BigDecimal.ZERO : movement.units.multiply(nav);
+    /** The units of the range at the scheme's latest NAV (MFR_V3 1/2). */
+    private static BigDecimal marketOf(Movement movement, BigDecimal nav) {
+        return nav == null ? null : movement.units.multiply(nav);
     }
 
-    /** Last NAV printed inside the range, else the accepted valuation's NAV. */
-    private static BigDecimal navOf(Movement movement, MfFolioSchemeValuation valuation) {
-        return movement.nav != null ? movement.nav : (valuation == null ? null : valuation.getNav());
+    /**
+     * MFR_V3 1/2: the accepted valuation's NAV, never the NAV printed against
+     * the transactions of the range. The ledger's newest NAV is only a fallback
+     * for a scheme with no valuation row at all.
+     */
+    private static BigDecimal navOf(MfFolioSchemeValuation valuation, Movement movement) {
+        if (valuation != null && valuation.getNav() != null) {
+            return valuation.getNav();
+        }
+        return movement == null ? null : movement.nav;
     }
 
-    private static LocalDate navDateOf(Movement movement, MfFolioSchemeValuation valuation) {
-        return movement.navDate != null ? movement.navDate
-                : (valuation == null ? null : valuation.getValueDate());
+    /** The valuation date of that NAV, never the date of the range. */
+    private static LocalDate navDateOf(MfFolioSchemeValuation valuation, Movement movement) {
+        if (valuation != null && valuation.getValueDate() != null) {
+            return valuation.getValueDate();
+        }
+        return movement == null ? null : movement.navDate;
     }
 
     private static boolean isRanged(LocalDate from, LocalDate to) {
@@ -532,7 +563,10 @@ public class MfPortfolioReportService {
         private LocalDate navDate;
         private long count;
 
-        /** Rows are walked newest first, so the first NAV found is the latest one. */
+        /**
+         * Rows are walked newest first, so the first NAV found is the newest
+         * one - only a fallback, the reports prefer the valuation statement.
+         */
         void add(Entry entry) {
             MfFolioSchemeTransaction txn = entry.txn();
             count++;

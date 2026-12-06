@@ -72,10 +72,18 @@ public class MfImportController {
                 .body(json);
     }
 
-    /** The five reconciliation reports of the upload against the accepted data. */
+    /**
+     * The four reconciliation reports (AMC, new schemes, new transactions,
+     * valuation updates) of the upload against the accepted data, narrowed to
+     * the selected {@code amc} and, under it, the selected {@code scheme}
+     * (MF_R_V2 10/11).
+     */
     @GetMapping("/batches/{id}/report")
-    public Map<String, Object> report(@PathVariable Long id, Authentication authentication) {
-        return reconciliationService.report(id, me(authentication));
+    public Map<String, Object> report(@PathVariable Long id,
+                                      @RequestParam(value = "amc", required = false) String amc,
+                                      @RequestParam(value = "scheme", required = false) String scheme,
+                                      Authentication authentication) {
+        return reconciliationService.report(id, me(authentication), amc, scheme);
     }
 
     /** Commits the reviewed temporary tables into the permanent ones (MF.md 13). */

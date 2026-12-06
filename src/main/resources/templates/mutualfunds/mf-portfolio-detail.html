@@ -10,6 +10,13 @@
     <h1 id="detailHeading">Mutual Fund Portfolio Details</h1>
     <div id="detailMessage" class="muted" role="status" style="padding:12px;">Loading details…</div>
 
+    <div id="rangeNote" class="muted" style="padding:0 4px 10px;"></div>
+
+    <div class="cards" id="portfolioCards"></div>
+
+
+    <h2>Schemes</h2>
+
     <div class="filter-section">
         <label for="fromDate">From</label><input type="date" id="fromDate">
         <label for="toDate">To</label><input type="date" id="toDate">
@@ -17,12 +24,10 @@
         <select id="schemeFilter"><option value="">All</option></select>
         <button class="primary" id="applyFilters"><i data-lucide="filter"></i>Apply</button>
         <button id="resetFilters"><i data-lucide="filter-x"></i>Reset</button>
+        <label for="hideZeroSchemes" style="display:inline-flex; align-items:center; gap:6px; text-transform:none; letter-spacing:normal; font-weight:normal;"><input type="checkbox" id="hideZeroSchemes" style="width:auto; margin:0;">Hide zero unit schemes</label>
+        <label for="hideZeroTransactions" style="display:inline-flex; align-items:center; gap:6px; text-transform:none; letter-spacing:normal; font-weight:normal;"><input type="checkbox" id="hideZeroTransactions" style="width:auto; margin:0;">Hide zero value transactions</label>
     </div>
-    <div id="rangeNote" class="muted" style="padding:0 4px 10px;"></div>
 
-    <div class="cards" id="portfolioCards"></div>
-
-    <h2>Schemes</h2>
     <div class="table-wrap">
         <table class="data-table" id="schemeTable">
             <thead><tr><th>Folio</th><th class="left">Scheme</th><th>ISIN</th><th>Closing Units</th>

@@ -12,8 +12,8 @@ import java.time.LocalDate;
 
 /**
  * One ledger row of a scheme (MF.md 7g) - purchase, SIP instalment, redemption,
- * switch, dividend, stamp duty ... plus the ADJUSTED row the first import adds
- * so the ledger adds up to the statement's summary (MF.md 10).
+ * switch, dividend, stamp duty ... exactly as the statement prints it.
+ * No ADJUSTED row and no threshold is ever booked (MF_R_V1 2).
  *
  * <p>Mapped onto both the permanent and the temporary table set (MF.md 7/9).</p>
  */
@@ -53,7 +53,7 @@ public abstract class MfTxnBase {
     @Column(name = "balance", precision = 20, scale = 6)
     private BigDecimal balance;
 
-    /** PURCHASE | PURCHASE_SIP | REDEMPTION | ... | ADJUSTED (MF.md 10). */
+    /** PURCHASE | PURCHASE_SIP | REDEMPTION | ... (MF.md 4). */
     @Column(name = "type", length = 30)
     private String type;
 

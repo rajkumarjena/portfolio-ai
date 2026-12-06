@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  */
 public final class TxnClassifier {
 
-    /** Transaction types of the reference report, plus ADJUSTED (MF.md 10). */
+    /** Transaction types of the reference report (MF.md 4). */
     public static final String TYPE_DIVIDEND_PAYOUT = "DIVIDEND_PAYOUT";
     public static final String TYPE_DIVIDEND_REINVEST = "DIVIDEND_REINVEST";
     public static final String TYPE_STT_TAX = "STT_TAX";
@@ -41,7 +41,11 @@ public final class TxnClassifier {
     public static final String TYPE_PURCHASE = "PURCHASE";
     public static final String TYPE_REDEMPTION = "REDEMPTION";
     public static final String TYPE_REVERSAL = "REVERSAL";
-    /** Adjustment row written by the first import (MF.md 10). */
+    /**
+     * Row booked by the old first-import threshold. It is no longer written
+     * (MF_R_V1 2); the constant stays so a portfolio that still holds such a
+     * row keeps its balance out of the totals.
+     */
     public static final String TYPE_ADJUSTED = "ADJUSTED";
 
     // "(div.|dividend|idcw) ... @ Rs. 4.00 per unit" -> per-unit dividend rate
