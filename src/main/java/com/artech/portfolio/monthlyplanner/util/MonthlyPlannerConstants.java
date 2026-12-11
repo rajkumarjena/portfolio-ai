@@ -62,6 +62,18 @@ public final class MonthlyPlannerConstants {
      */
     public static final String MISC_SEPARATOR = "#";
 
+    /**
+     * MP_V7: a fund transfer is shown as a Miscellaneous row with this marker in
+     * its category ("MISC_SPENDING#FUND-12"), so the row is read only and is
+     * never saved as an ordinary planner entry.
+     */
+    public static final String FUND_TRANSFER_MARKER = "FUND-";
+
+    /** MP_V7: the Summary widget shows a transfer inside the family as one neutral row. */
+    public static final String FAMILY_TRANSFER_KEY = "#FAMILY-TRANSFER";
+    public static final String FUND_RECEIVED_FAMILY = "Fund Received from Family";
+    public static final String FUND_TRANSFERRED_FAMILY = "Fund Transferred to Family";
+
     /** MP_V1 #2: every earning category, in screen order. */
     public static final Map<String, String> EARNINGS = immutable(Map.ofEntries(
             Map.entry(SALARY, "Salary"),
@@ -174,6 +186,13 @@ public final class MonthlyPlannerConstants {
     /** True for the base Miscellaneous category and every additional row of it. */
     public static boolean isMiscCategory(String category) {
         return isMisc(category, MISC_EARNING) || isMisc(category, MISC_SPENDING);
+    }
+
+    /** MP_V7: true for the read-only Miscellaneous row a fund transfer produces. */
+    public static boolean isFundTransferCategory(String category) {
+        return category != null
+                && (category.startsWith(MISC_SPENDING + MISC_SEPARATOR + FUND_TRANSFER_MARKER)
+                || category.startsWith(MISC_EARNING + MISC_SEPARATOR + FUND_TRANSFER_MARKER));
     }
 
     /** True for the base category of {@code kind} and its additional rows. */

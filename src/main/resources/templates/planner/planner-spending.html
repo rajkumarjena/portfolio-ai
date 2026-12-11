@@ -49,6 +49,7 @@
             <th>From</th>
             <th>Until</th>
             <th>Paid</th>
+            <th>Action</th>
         </tr>
         </thead>
         <tbody></tbody>
@@ -56,7 +57,9 @@
 
     <div class="planner-actions">
         <button type="button" class="btn" id="addMiscBtn"><i data-lucide="plus"></i>Add Miscellaneous</button>
-        <span class="muted">Add another Miscellaneous obligation with its own note.</span>
+        <button type="button" class="btn" id="fundTransferBtn"><i data-lucide="send"></i>Fund Transfer</button>
+        <span class="muted">Add another Miscellaneous obligation with its own note, or send a fund
+            transfer to another client.</span>
     </div>
 
     <div class="cards" style="margin-top:16px;">
@@ -85,6 +88,49 @@
                 <strong>Save month</strong>.</p>
             <div class="nav-buttons" style="margin-bottom:0;">
                 <button type="button" class="btn primary" id="miscNoteDone">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MP_V7 #2/#3/#4: the Fund Transfer pop-up. The payee is picked from the
+         clients whose name matches the typed text; Submit adds a read-only
+         Miscellaneous row to this month's spending. -->
+    <div class="modal-overlay" id="fundTransferModal">
+        <div class="modal">
+            <button type="button" class="close-x" id="fundTransferClose">&times;</button>
+            <h3>Fund Transfer</h3>
+            <div class="field ft-payee-field">
+                <label for="ftPayee">Fund Transfer to</label>
+                <input type="text" id="ftPayee" autocomplete="off"
+                       placeholder="Type at least 3 characters of the client name or PAN">
+                <div class="ft-results" id="ftPayeeResults" hidden></div>
+            </div>
+            <div class="field">
+                <label for="ftAmount">Amount (&#8377;)</label>
+                <input type="number" id="ftAmount" min="0.01" step="0.01">
+            </div>
+            <div class="field">
+                <label for="ftDate">Date</label>
+                <input type="date" id="ftDate">
+            </div>
+            <div class="field">
+                <label class="ft-inline" for="ftRepeat">
+                    <input type="checkbox" id="ftRepeat"> Repeat
+                </label>
+            </div>
+            <div class="field">
+                <label for="ftFrequency">Frequency</label>
+                <select id="ftFrequency" disabled></select>
+            </div>
+            <div class="field">
+                <label for="ftNote">Note</label>
+                <textarea id="ftNote" rows="2" readonly
+                          placeholder="Filled from the selected client"></textarea>
+            </div>
+            <div id="ftBanner" class="status-banner" style="display:none;"></div>
+            <div class="nav-buttons" style="margin-bottom:0;">
+                <button type="button" class="btn primary" id="ftSubmit">Submit</button>
+                <button type="button" class="btn" id="ftCancel">Cancel</button>
             </div>
         </div>
     </div>

@@ -129,8 +129,8 @@ public class MonthlyPlannerSummaryServiceImpl implements MonthlyPlannerSummarySe
      * here, so #6 happens before the rows are built.
      */
     private Scope collectScope(List<Long> clientIds, LocalDate currentMonth, LocalDate nextMonth) {
-        Map<String, double[]> earnings = new LinkedHashMap<>();
-        Map<String, double[]> spending = new LinkedHashMap<>();
+        Map<String, Totals> earnings = new LinkedHashMap<>();
+        Map<String, Totals> spending = new LinkedHashMap<>();
         for (Long clientId : clientIds) {
             PlannerMonthView current = monthlyPlannerService.monthForClient(clientId, currentMonth);
             PlannerMonthView next = monthlyPlannerService.monthForClient(clientId, nextMonth);
@@ -142,39 +142,70 @@ public class MonthlyPlannerSummaryServiceImpl implements MonthlyPlannerSummarySe
         return new Scope(earnings, spending);
     }
 
-    /** #5/#6: only positive amounts count; every Miscellaneous row uses one key. */
-    private static void add(Map<String, double[]> totals, List<PlannerLineView> lines, int index) {
+    /**
+     * #5/#6: only positive amounts count; every Miscellaneous row uses one key.
+     * MP_V7: a fund transfer is its own row. A transfer to or from a family member
+     * becomes one row per direction, so the family columns can leave it out - one
+     * member sends what the other receives, so the family gains nothing.
+     */
+    private static void add(Map<String, Totals> totals, List<PlannerLineView> lines, int index) {
         for (PlannerLineView line : lines) {
-            if (line == null || line.getAmount() <= 0) {
+            if (line == null || line.getAmount() <= 0 || line.getKind() == null) {
                 continue;
             }
-            String key = line.isMisc()
-                    ? MonthlyPlannerConstants.miscBaseFor(line.getKind())
-                    : line.getCategory();
+            boolean transfer = line.isFundTransfer();
+            boolean familyTransfer = transfer && line.isFamilyTransfer();
+            String key;
+            String label = null;
+            if (familyTransfer) {
+                key = line.getKind() + MonthlyPlannerConstants.FAMILY_TRANSFER_KEY;
+                label = MonthlyPlannerConstants.KIND_EARNING.equals(line.getKind())
+                        ? MonthlyPlannerConstants.FUND_RECEIVED_FAMILY
+                        : MonthlyPlannerConstants.FUND_TRANSFERRED_FAMILY;
+            } else if (transfer) {
+                key = line.getCategory();
+                label = line.getNote() == null || line.getNote().isBlank()
+                        ? line.getLabel() : line.getNote().trim();
+            } else if (line.isMisc()) {
+                key = MonthlyPlannerConstants.miscBaseFor(line.getKind());
+            } else {
+                key = line.getCategory();
+            }
             if (key == null || key.isBlank()) {
                 continue;
             }
-            totals.computeIfAbsent(key, unused -> new double[2])[index] += line.getAmount();
+            final String rowLabel = label;
+            final boolean rowMisc = line.isMisc() || transfer;
+            totals.computeIfAbsent(key,
+                    unused -> new Totals(rowLabel, rowMisc, transfer, familyTransfer))
+                    .amounts[index] += line.getAmount();
         }
     }
 
     /** #4/#5: union the Self and Family keys, then drop rows that are zero everywhere. */
-    private static List<MonthlyPlannerWidgetRow> rows(Map<String, double[]> self,
-                                                      Map<String, double[]> family) {
+    private static List<MonthlyPlannerWidgetRow> rows(Map<String, Totals> self,
+                                                      Map<String, Totals> family) {
         Set<String> keys = new LinkedHashSet<>(self.keySet());
         keys.addAll(family.keySet());
 
         List<MonthlyPlannerWidgetRow> rows = new ArrayList<>();
         for (String key : keys) {
-            double[] selfAmounts = self.getOrDefault(key, new double[2]);
-            double[] familyAmounts = family.getOrDefault(key, new double[2]);
+            Totals selfTotals = self.get(key);
+            Totals familyTotals = family.get(key);
+            Totals meta = selfTotals != null ? selfTotals : familyTotals;
+            double[] selfAmounts = selfTotals == null ? new double[2] : selfTotals.amounts;
+            // MP_V7: a transfer inside the family is neither family income nor family spending.
+            double[] familyAmounts = meta != null && meta.familyTransfer
+                    ? new double[2]
+                    : (familyTotals == null ? new double[2] : familyTotals.amounts);
             if (!positive(selfAmounts) && !positive(familyAmounts)) {
                 continue;
             }
             MonthlyPlannerWidgetRow row = new MonthlyPlannerWidgetRow();
             row.setCategory(key);
-            row.setLabel(MonthlyPlannerConstants.labelOf(key));
-            row.setMisc(MonthlyPlannerConstants.isMiscCategory(key));
+            row.setLabel(meta != null && meta.label != null
+                    ? meta.label : MonthlyPlannerConstants.labelOf(key));
+            row.setMisc(meta != null && (meta.misc || meta.transfer));
             row.setSelfCurrent(round(selfAmounts[0]));
             row.setSelfNext(round(selfAmounts[1]));
             row.setFamilyCurrent(round(familyAmounts[0]));
@@ -209,6 +240,22 @@ public class MonthlyPlannerSummaryServiceImpl implements MonthlyPlannerSummarySe
     }
 
     /** One scope's category totals for the current and next month. */
-    private record Scope(Map<String, double[]> earnings, Map<String, double[]> spending) {
+    private record Scope(Map<String, Totals> earnings, Map<String, Totals> spending) {
+    }
+
+    /** One widget row's two figures, with the flags its caption needs. */
+    private static final class Totals {
+        private final double[] amounts = new double[2];
+        private final String label;
+        private final boolean misc;
+        private final boolean transfer;
+        private final boolean familyTransfer;
+
+        private Totals(String label, boolean misc, boolean transfer, boolean familyTransfer) {
+            this.label = label;
+            this.misc = misc;
+            this.transfer = transfer;
+            this.familyTransfer = familyTransfer;
+        }
     }
 }

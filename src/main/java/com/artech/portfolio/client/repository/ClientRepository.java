@@ -52,4 +52,20 @@ public interface ClientRepository extends JpaRepository<Client, Long> {
     List<Client> searchByNameOrPan(@Param("q") String q,
                                    @Param("excludeId") Long excludeId,
                                    @Param("max") int max);
+
+    /**
+     * MP_V7 #3: the "Fund Transfer to" drop-down matches EVERY registered client
+     * (family members included) by name or PAN, skipping only the sender himself.
+     */
+    @Query(value = """
+            SELECT c.* FROM client c
+            WHERE (LOWER(c.name) LIKE LOWER('%' || :q || '%')
+                OR LOWER(c.pan)  LIKE LOWER('%' || :q || '%'))
+              AND (:excludeId IS NULL OR c.id <> :excludeId)
+            ORDER BY c.name ASC
+            LIMIT :max
+            """, nativeQuery = true)
+    List<Client> searchAllByNameOrPan(@Param("q") String q,
+                                      @Param("excludeId") Long excludeId,
+                                      @Param("max") int max);
 }

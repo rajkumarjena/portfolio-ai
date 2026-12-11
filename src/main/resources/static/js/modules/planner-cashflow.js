@@ -32,6 +32,13 @@
     el.classList.toggle('error', ok === false);
   }
 
+  /** A Miscellaneous row shows its note under the label, so the rows differ. */
+  function noteHtml(line) {
+    if (!line || !line.misc) return '';
+    const note = String(line.note == null ? '' : line.note).trim();
+    return note ? '<span class="misc-note-preview">' + esc(note) + '</span>' : '';
+  }
+
   /** One block of category rows plus its total, one cell per month. */
   function section(title, linesKey, totalKey) {
     // MP_V3 #2: months can carry a different number of extra Miscellaneous
@@ -47,7 +54,7 @@
     });
     let html = `<tr><td class="left" colspan="${months.length + 1}"><strong>${esc(title)}</strong></td></tr>`;
     lines.forEach(function (line) {
-      html += '<tr><td class="left">' + esc(line.label) + '</td>'
+      html += '<tr><td class="left">' + esc(line.label) + noteHtml(line) + '</td>'
         + months.map(function (month) {
             const row = (month[linesKey] || []).find(r => r.category === line.category) || {};
             return '<td class="amt">' + money(row.amount) + '</td>';

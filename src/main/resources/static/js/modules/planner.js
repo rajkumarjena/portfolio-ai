@@ -129,6 +129,11 @@
 
   function labelHtml(line) {
     if (!isMiscLine(line)) return esc(line.label);
+    // MP_V7: a fund transfer row shows its fixed note and never offers the note editor.
+    if (line.fundTransfer) {
+      return 'Miscellaneous'
+        + (line.note ? '<span class="misc-note-preview">' + esc(line.note) + '</span>' : '');
+    }
     const preview = notePreviewText(line.note);
     return 'Miscellaneous<a href="#" class="misc-note-link" data-misc-note title="Add a note for this Miscellaneous amount">(Note)</a>'
       + (preview ? '<span class="misc-note-preview">' + esc(preview) + '</span>' : '');
@@ -166,8 +171,14 @@
     const paidCell = IS_SPENDING
       ? `<td data-label="Paid"><input type="checkbox" class="planner-paid"${paidChecked} aria-label="${esc(line.label)} paid"></td>`
       : '';
+    // MP_V7 #5: every Miscellaneous record (a fund transfer included) has its own X.
+    const deleteCell = `
+        <td data-label="Action">${isMiscLine(line)
+          ? `<button type="button" class="planner-delete" data-delete-row title="Delete this record" aria-label="Delete this Miscellaneous record">&times;</button>`
+          : ''}</td>`;
     return `
       <tr data-category="${esc(line.category)}" data-counted="${counted}"
+          data-fund-transfer="${line.fundTransfer ? 'true' : 'false'}"
           data-occurrences="${occurrences}">
         <td class="left" data-label="${IS_SPENDING ? 'Obligation' : 'Earning'}">${labelHtml(line)}${source}</td>
         <td class="amt" data-label="Amount (\u20b9)"><input type="number" class="planner-amount" min="0" step="0.01"
@@ -183,6 +194,7 @@
                title="Last month this repeat applies to - blank means open ended"
                aria-label="${esc(line.label)} repeats until"></td>
         ${paidCell}
+        ${deleteCell}
         <td style="display:none" aria-hidden="true"><textarea class="planner-note" hidden>${esc(line.note || '')}</textarea></td>
       </tr>`;
   }
@@ -246,7 +258,8 @@
     }
     if (input) {
       input.value = line.note || '';
-      input.disabled = false;
+      // MP_V7: the note of a fund transfer row is fixed.
+      input.disabled = line.fundTransfer === true;
     }
   }
 
@@ -254,6 +267,8 @@
     const modal = document.getElementById('miscNoteModal');
     const textarea = document.getElementById('miscNoteText');
     if (!modal || !textarea || !row) return;
+    const line = lines().find(l => l.category === row.getAttribute('data-category'));
+    if (line && line.fundTransfer) return;
     showNotes(row);
     const hidden = row.querySelector('.planner-note');
     textarea.value = hidden ? hidden.value : '';
@@ -348,6 +363,8 @@
   function save() {
     const entries = [];
     document.querySelectorAll('#plannerTable tbody tr').forEach(row => {
+      // MP_V7: the fund transfer record is saved by its own pop-up, not by Save month.
+      if (row.getAttribute('data-fund-transfer') === 'true') return;
       entries.push({
         category: row.getAttribute('data-category'),
         amount: Number(row.querySelector('.planner-amount').value) || 0,
@@ -373,6 +390,170 @@
             + money(result.spendingTotal) + ', net ' + money(result.net) + '.', true);
         }
         if (button) button.disabled = false;
+      });
+  }
+
+  // MP_V7 #5: the X on a Miscellaneous row deletes that record and refreshes the totals.
+  function deleteLine(row) {
+    if (!row || !view) return;
+    const category = row.getAttribute('data-category');
+    const line = lines().find(l => l.category === category);
+    if (!line || !isMiscLine(line)) return;
+    const label = line.note ? line.note : 'this Miscellaneous record';
+    if (!window.confirm('Delete ' + label + '?')) return;
+    // A row added by "Add Miscellaneous" is not saved yet, so it only leaves the page.
+    if (category.indexOf('#new-') !== -1) {
+      const list = IS_SPENDING ? view.spending : view.earnings;
+      const index = list.indexOf(line);
+      if (index >= 0) list.splice(index, 1);
+      row.remove();
+      updateTotal();
+      banner('Record deleted.', true);
+      return;
+    }
+    const month = encodeURIComponent(currentMonthValue());
+    const url = line.fundTransfer && line.transferId
+      ? '/api/planner/fund-transfers/' + encodeURIComponent(line.transferId) + '?month=' + month
+      : '/api/planner/entries?month=' + month + '&category=' + encodeURIComponent(category);
+    Api.guard(Api.del(url), 'Could not delete the record').then(function (result) {
+      if (!result) return;
+      view = result;
+      render();
+      banner('Record deleted.', true);
+    });
+  }
+
+  document.addEventListener('click', function (event) {
+    const button = event.target.closest('[data-delete-row]');
+    if (!button) return;
+    event.preventDefault();
+    deleteLine(button.closest('tr'));
+  });
+
+  // ------------------------------------------------------- fund transfer
+  // MP_V7 #2/#3/#4: the pop-up, its client type-ahead and its Submit action.
+  let selectedPayee = null;
+  let payeeSearchTimer = null;
+  let payeeSearchSeq = 0;
+
+  function fundTransferBanner(message, ok) {
+    const el = document.getElementById('ftBanner');
+    if (!el) return;
+    el.textContent = message || '';
+    el.style.display = message ? 'block' : 'none';
+    el.classList.toggle('error', ok === false);
+    el.classList.toggle('info', ok !== false);
+  }
+
+  function updateFundTransferNote() {
+    const note = document.getElementById('ftNote');
+    if (!note) return;
+    note.value = selectedPayee
+      ? 'Fund transfer to ' + selectedPayee.name + (selectedPayee.family ? '(Family)' : '')
+      : '';
+  }
+
+  function renderPayeeResults(items) {
+    const results = document.getElementById('ftPayeeResults');
+    if (!results) return;
+    results.innerHTML = items.length
+      ? items.map(client => `<button type="button" class="ft-option"
+            data-payee-id="${esc(client.id)}" data-payee-name="${esc(client.name)}"
+            data-payee-family="${client.family ? 'true' : 'false'}">
+            <span>${esc(client.name)}</span>
+            ${client.family ? '<span class="chip">Family</span>' : ''}
+          </button>`).join('')
+      : '<div class="ft-empty muted">No client matches.</div>';
+    results.hidden = false;
+  }
+
+  function searchPayees(term) {
+    const results = document.getElementById('ftPayeeResults');
+    const q = String(term || '').trim();
+    if (q.length < 3) {
+      if (results) { results.hidden = true; results.innerHTML = ''; }
+      return;
+    }
+    const seq = ++payeeSearchSeq;
+    Api.guard(Api.get('/api/planner/fund-transfer/clients?q=' + encodeURIComponent(q)),
+      'Could not search clients')
+      .then(function (items) {
+        if (seq !== payeeSearchSeq || !items) return;
+        renderPayeeResults(items);
+      });
+  }
+
+  function openFundTransfer() {
+    const modal = document.getElementById('fundTransferModal');
+    if (!modal) return;
+    selectedPayee = null;
+    const payee = document.getElementById('ftPayee');
+    const amount = document.getElementById('ftAmount');
+    const date = document.getElementById('ftDate');
+    const repeat = document.getElementById('ftRepeat');
+    const frequency = document.getElementById('ftFrequency');
+    const results = document.getElementById('ftPayeeResults');
+    if (payee) payee.value = '';
+    if (amount) amount.value = '';
+    if (date) date.value = currentMonthValue() + '-01';
+    if (repeat) repeat.checked = false;
+    if (frequency) {
+      const options = (view && view.frequencyOptions) || {};
+      frequency.innerHTML = Object.keys(options)
+        .filter(key => key !== 'ONE_TIME')
+        .map(key => `<option value="${esc(key)}">${esc(options[key])}</option>`)
+        .join('');
+      frequency.value = 'MONTHLY';
+      frequency.disabled = true;
+    }
+    if (results) { results.hidden = true; results.innerHTML = ''; }
+    fundTransferBanner('', true);
+    updateFundTransferNote();
+    modal.classList.add('open');
+    if (payee) payee.focus();
+  }
+
+  function closeFundTransfer() {
+    const modal = document.getElementById('fundTransferModal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  function submitFundTransfer() {
+    if (!selectedPayee) {
+      fundTransferBanner('Select the client to whom the fund is transferred.', false);
+      return;
+    }
+    const amountInput = document.getElementById('ftAmount');
+    const amount = Number(amountInput && amountInput.value);
+    if (!(amount > 0)) {
+      fundTransferBanner('Enter an amount greater than zero.', false);
+      return;
+    }
+    const dateInput = document.getElementById('ftDate');
+    const date = dateInput && dateInput.value;
+    if (!date) {
+      fundTransferBanner('Select the transfer date.', false);
+      return;
+    }
+    const repeat = document.getElementById('ftRepeat');
+    const frequencyInput = document.getElementById('ftFrequency');
+    const recurring = !!(repeat && repeat.checked);
+    const button = document.getElementById('ftSubmit');
+    if (button) button.disabled = true;
+    Api.guard(Api.post('/api/planner/fund-transfers', {
+      payeeClientId: selectedPayee.id,
+      amount: amount,
+      transferDate: date,
+      recurring: recurring,
+      frequency: recurring && frequencyInput ? frequencyInput.value : 'ONE_TIME'
+    }), 'Could not save the fund transfer')
+      .then(function (result) {
+        if (button) button.disabled = false;
+        if (!result) return;
+        view = result;
+        closeFundTransfer();
+        render();
+        banner('Fund transfer saved.', true);
       });
   }
 
@@ -427,6 +608,55 @@
 
     const addMiscBtn = document.getElementById('addMiscBtn');
     if (addMiscBtn) addMiscBtn.addEventListener('click', addMisc);
+
+    // MP_V7: the Fund Transfer pop-up lives on the Spending screen only.
+    const fundTransferBtn = document.getElementById('fundTransferBtn');
+    if (fundTransferBtn) fundTransferBtn.addEventListener('click', openFundTransfer);
+    const fundTransferClose = document.getElementById('fundTransferClose');
+    if (fundTransferClose) fundTransferClose.addEventListener('click', closeFundTransfer);
+    const ftCancel = document.getElementById('ftCancel');
+    if (ftCancel) ftCancel.addEventListener('click', closeFundTransfer);
+    const ftSubmit = document.getElementById('ftSubmit');
+    if (ftSubmit) ftSubmit.addEventListener('click', submitFundTransfer);
+    const ftRepeat = document.getElementById('ftRepeat');
+    if (ftRepeat) {
+      ftRepeat.addEventListener('change', function () {
+        const frequency = document.getElementById('ftFrequency');
+        if (frequency) frequency.disabled = !ftRepeat.checked;
+      });
+    }
+    const ftPayee = document.getElementById('ftPayee');
+    if (ftPayee) {
+      ftPayee.addEventListener('input', function () {
+        selectedPayee = null;
+        updateFundTransferNote();
+        clearTimeout(payeeSearchTimer);
+        payeeSearchTimer = setTimeout(function () { searchPayees(ftPayee.value); }, 250);
+      });
+    }
+    const ftPayeeResults = document.getElementById('ftPayeeResults');
+    if (ftPayeeResults) {
+      ftPayeeResults.addEventListener('click', function (event) {
+        const option = event.target.closest('[data-payee-id]');
+        if (!option) return;
+        selectedPayee = {
+          id: Number(option.getAttribute('data-payee-id')),
+          name: option.getAttribute('data-payee-name'),
+          family: option.getAttribute('data-payee-family') === 'true'
+        };
+        if (ftPayee) ftPayee.value = selectedPayee.name;
+        ftPayeeResults.hidden = true;
+        updateFundTransferNote();
+        const amount = document.getElementById('ftAmount');
+        if (amount) amount.focus();
+      });
+    }
+    const fundTransferModal = document.getElementById('fundTransferModal');
+    if (fundTransferModal) {
+      fundTransferModal.addEventListener('click', function (event) {
+        if (event.target === fundTransferModal) closeFundTransfer();
+      });
+    }
 
     const miscNoteText = document.getElementById('miscNoteText');
     if (miscNoteText) {

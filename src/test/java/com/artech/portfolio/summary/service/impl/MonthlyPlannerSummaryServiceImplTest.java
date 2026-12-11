@@ -83,6 +83,15 @@ class MonthlyPlannerSummaryServiceImplTest {
         return line;
     }
 
+    private static PlannerLineView transferLine(String category, String kind, double amount,
+                                                String note, boolean family) {
+        PlannerLineView line = line(category, kind, amount, true);
+        line.setFundTransfer(true);
+        line.setFamilyTransfer(family);
+        line.setNote(note);
+        return line;
+    }
+
     private static PlannerMonthView month(LocalDate month, List<PlannerLineView> earnings,
                                           List<PlannerLineView> spending) {
         PlannerMonthView view = new PlannerMonthView();
@@ -223,6 +232,62 @@ class MonthlyPlannerSummaryServiceImplTest {
         assertTrue(view.getSpending().isEmpty());
         assertEquals(0, view.getSelfEarningsCurrent(), 0.001);
         assertEquals(0, view.getFamilySpendingNext(), 0.001);
+    }
+
+    @Test
+    void familyTransfersAreTheirOwnRowsAndStayOutOfTheFamilyTotals() {
+        Client member = client(2L, "Sunita Kumar");
+        ClientFamilyMember link = new ClientFamilyMember();
+        link.setMember(member);
+        me.setFamilyMembers(new ArrayList<>(List.of(link)));
+
+        when(monthlyPlannerService.monthForClient(1L, NOVEMBER)).thenReturn(month(NOVEMBER,
+                List.of(line(MonthlyPlannerConstants.SALARY, MonthlyPlannerConstants.KIND_EARNING,
+                                100000, false),
+                        transferLine("MISC_EARNING#FUND-1", MonthlyPlannerConstants.KIND_EARNING,
+                                5000, "Fund received from Sunita Kumar(Family)", true)),
+                List.of(line(MonthlyPlannerConstants.FUEL, MonthlyPlannerConstants.KIND_SPENDING,
+                                2000, false),
+                        transferLine("MISC_SPENDING#FUND-2", MonthlyPlannerConstants.KIND_SPENDING,
+                                5000, "Fund transfer to Sunita Kumar(Family)", true))));
+        when(monthlyPlannerService.monthForClient(2L, NOVEMBER)).thenReturn(month(NOVEMBER,
+                List.of(line(MonthlyPlannerConstants.SALARY, MonthlyPlannerConstants.KIND_EARNING,
+                                60000, false),
+                        transferLine("MISC_EARNING#FUND-2", MonthlyPlannerConstants.KIND_EARNING,
+                                5000, "Fund received from Ramesh Kumar(Family)", true)),
+                List.of(transferLine("MISC_SPENDING#FUND-1",
+                        MonthlyPlannerConstants.KIND_SPENDING,
+                        5000, "Fund transfer to Ramesh Kumar(Family)", true))));
+        when(monthlyPlannerService.monthForClient(1L, DECEMBER))
+                .thenReturn(month(DECEMBER, List.of(), List.of()));
+        when(monthlyPlannerService.monthForClient(2L, DECEMBER))
+                .thenReturn(month(DECEMBER, List.of(), List.of()));
+
+        MonthlyPlannerWidgetView view = service.getMonthlyPlannerWidget();
+
+        MonthlyPlannerWidgetRow received = row(view.getEarnings(),
+                MonthlyPlannerConstants.FUND_RECEIVED_FAMILY);
+        assertEquals(5000, received.getSelfCurrent(), 0.001);
+        assertEquals(0, received.getFamilyCurrent(), 0.001,
+                "a family transfer is no family income");
+        assertTrue(view.getEarnings().stream()
+                        .noneMatch(r -> "Miscellaneous".equals(r.getLabel())),
+                "a family transfer is not part of the Miscellaneous row");
+
+        MonthlyPlannerWidgetRow sent = row(view.getSpending(),
+                MonthlyPlannerConstants.FUND_TRANSFERRED_FAMILY);
+        assertEquals(5000, sent.getSelfCurrent(), 0.001);
+        assertEquals(0, sent.getFamilyCurrent(), 0.001,
+                "a family transfer is no family spending");
+
+        assertEquals(105000, view.getSelfEarningsCurrent(), 0.001, "Self keeps the received transfer");
+        assertEquals(160000, view.getFamilyEarningsCurrent(), 0.001,
+                "Family earnings exclude the transfer it made to itself");
+        assertEquals(7000, view.getSelfSpendingCurrent(), 0.001);
+        assertEquals(2000, view.getFamilySpendingCurrent(), 0.001,
+                "Family spending excludes the transfer it made to itself");
+        assertEquals(98000, view.getSelfNetCurrent(), 0.001);
+        assertEquals(158000, view.getFamilyNetCurrent(), 0.001);
     }
 
     @Test

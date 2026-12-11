@@ -5,17 +5,23 @@ import com.artech.portfolio.bondsip.entity.BondSip;
 import com.artech.portfolio.bondsip.repository.BondSipRepository;
 import com.artech.portfolio.bondsip.util.BondSipConstants;
 import com.artech.portfolio.client.entity.Client;
+import com.artech.portfolio.client.entity.ClientFamilyMember;
+import com.artech.portfolio.client.repository.ClientRepository;
 import com.artech.portfolio.creditcard.service.CreditCardService;
 import com.artech.portfolio.mfsip.entity.MfSipRegistration;
 import com.artech.portfolio.mfsip.repository.MfSipRegistrationRepository;
 import com.artech.portfolio.mfsip.util.MfSipConstants;
+import com.artech.portfolio.monthlyplanner.dto.FundTransferClientView;
+import com.artech.portfolio.monthlyplanner.dto.FundTransferRequest;
 import com.artech.portfolio.monthlyplanner.dto.PlannerEntryRequest;
 import com.artech.portfolio.monthlyplanner.dto.PlannerHistoryRowView;
 import com.artech.portfolio.monthlyplanner.dto.PlannerLineView;
 import com.artech.portfolio.monthlyplanner.dto.PlannerMonthView;
 import com.artech.portfolio.monthlyplanner.dto.SavePlannerRequest;
+import com.artech.portfolio.monthlyplanner.entity.MonthlyFundTransfer;
 import com.artech.portfolio.monthlyplanner.entity.MonthlyPlanEntry;
 import com.artech.portfolio.monthlyplanner.entity.MonthlyPlanHistory;
+import com.artech.portfolio.monthlyplanner.repository.MonthlyFundTransferRepository;
 import com.artech.portfolio.monthlyplanner.repository.MonthlyPlanEntryRepository;
 import com.artech.portfolio.monthlyplanner.repository.MonthlyPlanHistoryRepository;
 import com.artech.portfolio.monthlyplanner.service.MonthlyPlannerService;
@@ -76,12 +82,18 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
     private static final DateTimeFormatter MONTH_LABEL =
             DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
 
+    /** MP_V7 #3: the client drop-down starts searching after three characters. */
+    private static final int FUND_TRANSFER_SEARCH_MIN_CHARS = 3;
+    private static final int FUND_TRANSFER_SEARCH_MAX_RESULTS = 20;
+
     /** A Bond SIP contributes to the planner while it is still running. */
     private static final List<String> ACTIVE_BOND_SIP_STATUSES = List.of(
             BondSipConstants.STATUS_CREATED, BondSipConstants.STATUS_INPROGRESS);
 
     private final MonthlyPlanEntryRepository planRepository;
     private final MonthlyPlanHistoryRepository historyRepository;
+    private final MonthlyFundTransferRepository fundTransferRepository;
+    private final ClientRepository clientRepository;
     private final BondSipRepository bondSipRepository;
     private final MfSipRegistrationRepository mfSipRepository;
     private final CreditCardService creditCardService;
@@ -93,6 +105,8 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
 
     public MonthlyPlannerServiceImpl(MonthlyPlanEntryRepository planRepository,
                                      MonthlyPlanHistoryRepository historyRepository,
+                                     MonthlyFundTransferRepository fundTransferRepository,
+                                     ClientRepository clientRepository,
                                      BondSipRepository bondSipRepository,
                                      MfSipRegistrationRepository mfSipRepository,
                                      CreditCardService creditCardService,
@@ -101,6 +115,8 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
                                      @Value("${planner.cashflow.months-ahead:1}") int monthsAhead) {
         this.planRepository = planRepository;
         this.historyRepository = historyRepository;
+        this.fundTransferRepository = fundTransferRepository;
+        this.clientRepository = clientRepository;
         this.bondSipRepository = bondSipRepository;
         this.mfSipRepository = mfSipRepository;
         this.creditCardService = creditCardService;
@@ -170,10 +186,16 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
         view.getFrequencyOptions().putAll(MonthlyPlannerConstants.FREQUENCIES);
 
         for (String category : MonthlyPlannerConstants.EARNINGS.keySet()) {
+            if (hiddenMiscLine(category, explicit)) {
+                continue; // MP_V7 #5: the X removed this month's Miscellaneous row
+            }
             view.getEarnings().add(line(category, MonthlyPlannerConstants.KIND_EARNING,
                     month, upToMonth, explicit, autoAmounts.getOrDefault(category, 0.0)));
         }
         for (String category : MonthlyPlannerConstants.SPENDING.keySet()) {
+            if (hiddenMiscLine(category, explicit)) {
+                continue; // MP_V7 #5: the X removed this month's Miscellaneous row
+            }
             view.getSpending().add(line(category, MonthlyPlannerConstants.KIND_SPENDING,
                     month, upToMonth, explicit, autoAmounts.getOrDefault(category, 0.0)));
         }
@@ -184,6 +206,12 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
                 month, upToMonth, explicit));
         view.getSpending().addAll(extraMiscLines(MonthlyPlannerConstants.KIND_SPENDING,
                 month, upToMonth, explicit));
+        // MP_V7: a fund transfer is a read-only Miscellaneous row on both sides -
+        // spending for the sender, earnings for the receiver.
+        view.getSpending().addAll(fundTransferLines(clientId, month,
+                MonthlyPlannerConstants.KIND_SPENDING));
+        view.getEarnings().addAll(fundTransferLines(clientId, month,
+                MonthlyPlannerConstants.KIND_EARNING));
         sortLines(view.getEarnings());
         sortLines(view.getSpending());
 
@@ -210,7 +238,7 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
         for (MonthlyPlanEntry row : upToMonth) {
             String category = row.getCategory();
             if (category == null || !MonthlyPlannerConstants.isMiscCategory(category, kind)
-                    || base.equals(category)) {
+                    || base.equals(category) || Boolean.TRUE.equals(row.getHidden())) {
                 continue;
             }
             boolean ownMonth = month.equals(row.getPlanMonth());
@@ -226,6 +254,13 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
             lines.add(line(category, kind, month, upToMonth, explicit, 0.0));
         }
         return lines;
+    }
+
+    /** MP_V7 #5: did the X hide this default Miscellaneous row for the month? */
+    private static boolean hiddenMiscLine(String category, Map<String, MonthlyPlanEntry> explicit) {
+        MonthlyPlanEntry row = explicit.get(category);
+        return MonthlyPlannerConstants.isMiscCategory(category)
+                && row != null && Boolean.TRUE.equals(row.getHidden());
     }
 
     /** MP_V3 #3: labels ascending, every Miscellaneous row after the named ones. */
@@ -600,6 +635,11 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Unknown planner category: " + entry.getCategory());
             }
+            // MP_V7: a fund transfer row is owned by its own record, not by the planner
+            // save, so the page may send it back untouched without storing it again.
+            if (MonthlyPlannerConstants.isFundTransferCategory(category)) {
+                continue;
+            }
             boolean auto = autoAmounts.containsKey(category);
             // MP_V1 #5: SIP/credit-card lines are maintained on their own screen.
             // When the client does not express a paid preference (paid == null),
@@ -677,6 +717,227 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
         return view;
     }
 
+    // --------------------------------------------------------- fund transfers
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FundTransferClientView> fundTransferClients(String query) {
+        Client me = currentUserService.requireClient();
+        String q = query == null ? "" : query.trim();
+        if (q.length() < FUND_TRANSFER_SEARCH_MIN_CHARS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Minimum " + FUND_TRANSFER_SEARCH_MIN_CHARS
+                            + " characters required to search clients");
+        }
+        return clientRepository.searchAllByNameOrPan(q, me.getId(), FUND_TRANSFER_SEARCH_MAX_RESULTS)
+                .stream()
+                .map(client -> {
+                    FundTransferClientView result = new FundTransferClientView();
+                    result.setId(client.getId());
+                    result.setName(client.getName());
+                    result.setFamily(isFamily(me, client.getId()));
+                    return result;
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public PlannerMonthView saveFundTransfer(FundTransferRequest request) {
+        Client me = currentUserService.requireClient();
+        if (request == null || request.getPayeeClientId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Select the client to whom the fund is transferred");
+        }
+        Client payee = clientRepository.findById(request.getPayeeClientId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Client not found with id " + request.getPayeeClientId()));
+        if (me.getId().equals(payee.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A client cannot transfer funds to himself");
+        }
+        double amount = request.getAmount() == null ? 0 : request.getAmount();
+        if (amount <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The transfer amount must be greater than zero");
+        }
+        LocalDate date = dateOr(request.getTransferDate(),
+                LocalDate.now(clock).withDayOfMonth(1));
+        String frequency = MonthlyPlannerConstants.frequencyOr(request.getFrequency());
+        boolean recurring = request.isRecurring()
+                && !MonthlyPlannerConstants.FREQUENCY_ONE_TIME.equals(frequency);
+
+        MonthlyFundTransfer transfer = new MonthlyFundTransfer();
+        transfer.setClient(me);
+        transfer.setPayeeClientId(payee.getId());
+        transfer.setPayeeName(payee.getName());
+        transfer.setFamily(isFamily(me, payee.getId()));
+        transfer.setAmount(round(amount));
+        transfer.setTransferDate(date);
+        transfer.setRecurring(recurring);
+        transfer.setFrequency(recurring ? frequency
+                : MonthlyPlannerConstants.FREQUENCY_ONE_TIME);
+        transfer.setNote(request.getNote());
+        fundTransferRepository.save(transfer);
+
+        return month(monthOf(date));
+    }
+
+    @Override
+    @Transactional
+    public PlannerMonthView deleteFundTransfer(Long id, LocalDate month) {
+        Client me = currentUserService.requireClient();
+        MonthlyFundTransfer transfer = fundTransferRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Fund transfer not found with id " + id));
+        boolean sender = transfer.getClient() != null
+                && me.getId().equals(transfer.getClient().getId());
+        boolean receiver = me.getId().equals(transfer.getPayeeClientId());
+        if (!sender && !receiver) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "This fund transfer belongs to another client");
+        }
+        LocalDate target = month != null ? month : monthOf(transfer.getTransferDate());
+        fundTransferRepository.delete(transfer);
+        return month(target);
+    }
+
+    @Override
+    @Transactional
+    public PlannerMonthView deleteEntry(LocalDate month, String category) {
+        Client me = currentUserService.requireClient();
+        String kind = category == null ? null : MonthlyPlannerConstants.kindOf(category);
+        if (kind == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Unknown planner category: " + category);
+        }
+        if (MonthlyPlannerConstants.isFundTransferCategory(category)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A fund transfer is removed with its own X button");
+        }
+        LocalDate planMonth = firstOfMonth(month);
+        // MP_V7 #5: the default Miscellaneous row is built from the category list,
+        // so deleting its records alone leaves an empty row on the screen. A marker
+        // row for the month tells the view to leave that row out.
+        boolean defaultMisc = MonthlyPlannerConstants.isMiscCategory(category)
+                && category.equals(MonthlyPlannerConstants.miscBaseFor(kind));
+        MonthlyPlanEntry marker = null;
+        for (MonthlyPlanEntry row : planRepository.findByClientIdAndCategory(me.getId(), category)) {
+            if (defaultMisc && planMonth.equals(row.getPlanMonth())) {
+                marker = row; // reuse the month's own row, so the unique key still holds
+            } else {
+                planRepository.delete(row);
+            }
+        }
+        if (defaultMisc) {
+            if (marker == null) {
+                marker = new MonthlyPlanEntry();
+                marker.setClient(me);
+                marker.setCategory(category);
+                marker.setPlanMonth(planMonth);
+            }
+            marker.setAmount(0);
+            marker.setRecurring(false);
+            marker.setFrequency(MonthlyPlannerConstants.FREQUENCY_DEFAULT);
+            marker.setStartDate(planMonth);
+            marker.setEndDate(null);
+            marker.setSource(MonthlyPlannerConstants.SOURCE_MANUAL);
+            marker.setNote(null);
+            marker.setPaid(true);
+            marker.setHidden(true);
+            planRepository.save(marker);
+        }
+        return month(planMonth);
+    }
+
+    /** MP_V7: the read-only Miscellaneous rows produced by fund transfers. */
+    private List<PlannerLineView> fundTransferLines(Long clientId, LocalDate month, String kind) {
+        List<MonthlyFundTransfer> transfers = MonthlyPlannerConstants.KIND_SPENDING.equals(kind)
+                ? fundTransferRepository.findByClientIdOrderByIdAsc(clientId)
+                : fundTransferRepository.findByPayeeClientIdOrderByIdAsc(clientId);
+        List<PlannerLineView> lines = new ArrayList<>();
+        for (MonthlyFundTransfer transfer : transfers) {
+            PlannerLineView line = fundTransferLine(transfer, month, kind);
+            if (line != null) {
+                lines.add(line);
+            }
+        }
+        return lines;
+    }
+
+    /** One transfer in one month, or null when its date or repeat does not fall there. */
+    private PlannerLineView fundTransferLine(MonthlyFundTransfer transfer, LocalDate month,
+                                             String kind) {
+        if (transfer == null || transfer.getTransferDate() == null) {
+            return null;
+        }
+        LocalDate start = monthOf(transfer.getTransferDate());
+        if (month.isBefore(start)) {
+            return null;
+        }
+        String frequency = MonthlyPlannerConstants.frequencyOr(transfer.getFrequency());
+        boolean oneTime = !transfer.isRecurring()
+                || MonthlyPlannerConstants.FREQUENCY_ONE_TIME.equals(frequency);
+        int occurrences = 1;
+        double amount = round(transfer.getAmount());
+        if (oneTime) {
+            if (!month.equals(start)) {
+                return null;
+            }
+        } else if (MonthlyPlannerConstants.FREQUENCY_WEEKLY.equals(frequency)) {
+            occurrences = weeklyOccurrences(transfer.getTransferDate(), month);
+            if (occurrences <= 0) {
+                return null;
+            }
+            amount = round(transfer.getAmount() * occurrences);
+        } else if (ChronoUnit.MONTHS.between(start, month)
+                % MonthlyPlannerConstants.monthsBetweenRepeats(frequency) != 0) {
+            return null;
+        }
+
+        boolean sent = MonthlyPlannerConstants.KIND_SPENDING.equals(kind);
+        String otherName = sent
+                ? transfer.getPayeeName()
+                : (transfer.getClient() == null ? null : transfer.getClient().getName());
+        PlannerLineView line = new PlannerLineView();
+        line.setCategory(MonthlyPlannerConstants.miscBaseFor(kind)
+                + MonthlyPlannerConstants.MISC_SEPARATOR
+                + MonthlyPlannerConstants.FUND_TRANSFER_MARKER + transfer.getId());
+        line.setLabel("Miscellaneous");
+        line.setKind(kind);
+        line.setMisc(true);
+        line.setFundTransfer(true);
+        line.setFamilyTransfer(transfer.isFamily());
+        line.setTransferId(transfer.getId());
+        line.setAmount(amount);
+        line.setEntryAmount(round(transfer.getAmount()));
+        line.setFrequency(frequency);
+        line.setRecurring(!oneTime);
+        line.setOccurrences(occurrences);
+        line.setEditable(false);
+        line.setCounted(true);
+        line.setStartDate(transfer.getTransferDate());
+        line.setPaid(true);
+        line.setNote((sent ? "Fund transfer to " : "Fund received from ")
+                + (otherName == null ? "" : otherName)
+                + (transfer.isFamily() ? "(Family)" : ""));
+        return line;
+    }
+
+    /** MP_V7 #3/#4: is the other client one of this client's family members? */
+    private static boolean isFamily(Client client, Long otherClientId) {
+        if (client == null || otherClientId == null || client.getFamilyMembers() == null) {
+            return false;
+        }
+        for (ClientFamilyMember link : client.getFamilyMembers()) {
+            if (link != null && link.getMember() != null
+                    && otherClientId.equals(link.getMember().getId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------------- history
 
     @Override
@@ -720,6 +981,9 @@ public class MonthlyPlannerServiceImpl implements MonthlyPlannerService {
         List<PlannerLineView> lines = new ArrayList<>(view.getEarnings());
         lines.addAll(view.getSpending());
         for (PlannerLineView line : lines) {
+            if (line.isFundTransfer()) {
+                continue; // MP_V7: the transfer itself is the record, not a plan entry
+            }
             MonthlyPlanHistory row = stored.get(line.getCategory());
             if (row != null && unchanged(row, line)) {
                 continue;

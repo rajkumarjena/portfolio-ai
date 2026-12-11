@@ -1,0 +1,12 @@
+"Family fund Transfer" - new pop-up window for fund transfer in "Monthly Planner — Spending (Obligations)" page
+1. Add another Button called "Fund Transfer" right down to "Add Miscellaneous" button.
+2. When user clicked "Fund Transfer" button, a new pop-up will be opened called "Fund Transfer"
+3. Design the pop-up window which will have a drop-down box field called "Fund Transfer to". When user type minimum 3 charater in the text box of the drop-down box, the available all clients in system which contain these text should show up in drop down option where user can select the client to whom the user will do the fund transfer.
+4. Add a submit and cancel button to the pop-up, when user click the submit button, a new miscellaneous record will be added to the "Monthly Planner — Spending (Obligations)", in "Note", the multiline textbox of Miscellaneous, the name of the client to whom fund will be transfer will be populated like example - "Fund tranfer to Sonalika Mohapatra(Family)" if Sonalika is family member of the user else  "Fund tranfer to Sonalika Mohapatra" only  and the notebox should be disabled. Similarlly if the user click "cancel" button on the pop-up window, the pop-up window will be closed and nothing will be saved.
+5. add an delete button or just 'X' button to each miscellaneous records in the page, if user wanted to delete any Miscellaneous record then he should delete it. if user delete any miscellaneous row then calculation should be adjusted accordingly.
+6. other behaviour in screen shuld be working as-is like frequency, amount, total spending calculation etc.
+
+Modification to the "Monthly Planner — Earnings" page
+1. When user come to the page "Monthly Planner — Earnings" if user received any fund transfer, the record should be added as Miscellaneous just as like above modification done in above "Monthly Planner — Spending (Obligations)", the Miscellaneous record in earning section should be disabled. in the Note multiline textbox of Miscellaneous should be populated from whom the fund is received like ""Fund received from Raj Kumar Jena(Family)" if the user is family member else just "Fund received from Raj Kumar Jena"
+
+make and ensure the UIs are responsive as it will be access through mobile.
