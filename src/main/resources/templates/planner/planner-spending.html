@@ -8,21 +8,6 @@
      and the Credit Card Bills line from the cards' own billing cycles. -->
 <main id="content" th:fragment="content" class="content" data-planner-kind="SPENDING">
     <h1>Monthly Planner &mdash; Spending (Obligations)</h1>
-    <p class="muted">Credit card bills, fuel, shares, bonds, PPF, EPF/NPS and smallcase are entered
-        each month, and anything no listed type covers goes under <strong>Miscellaneous</strong>;
-        click its <strong>(Note)</strong> link to describe the source, or use
-        <strong>Add Miscellaneous</strong> for another Miscellaneous obligation with its own note.
-        <strong>Home Loan EMI</strong> is a regular monthly entry: tick <strong>Repeat</strong> and
-        set the <strong>Until</strong> month of the last EMI. Every line has a <strong>From</strong>
-        date, and <strong>One time</strong> is a single dated amount that is planned in its own
-        month only. A <strong>weekly</strong> line counts the weeks that fall in the month, so a
-        month with 5 Mondays costs 5 times the weekly figure. Bond SIP and Mutual Fund SIP are
-        filled in automatically from their own screens. <strong>Credit Card Bills</strong> comes
-        from the transactions you save on the <strong>Credit Card Bills Entry</strong> screen: each
-        transaction is billed in the month of its billing cycle end plus the card's grace
-        period, and this month's line is the sum of the transactions billed in the month
-        selected above.</p>
-
     <div id="plannerBanner" class="status-banner" style="display:none;"></div>
 
     <div class="nav-buttons" style="justify-content:flex-start; align-items:center; gap:8px; margin-top:0;">
@@ -178,11 +163,6 @@
             <div id="ccBanner" class="status-banner" style="display:none;"></div>
 
             <section class="cc-tab-panel" id="ccTabTransactions" role="tabpanel">
-                <p class="muted">Each card's transactions are billed in the month of their billing
-                    cycle end plus the card's grace period. Tick <strong>Bill in\u2026</strong> to move a
-                    transaction between this month and the next; <strong>Save Bill</strong> saves every
-                    changed transaction of every card on this screen.</p>
-
                 <div id="ccCards"></div>
 
                 <div class="nav-buttons">
