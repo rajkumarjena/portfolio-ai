@@ -41,4 +41,13 @@ public class PlannerLineView {
 
     /** MP_V2 #6: whether the spending bill/obligation has been paid. */
     private boolean paid;
+
+    /** MP_V7: this row is a fund transfer - read only, removed with its own X. */
+    private boolean fundTransfer;
+
+    /** MP_V7: the transfer row this line comes from. */
+    private Long transferId;
+
+    /** MP_V7: the other client of the transfer is a family member of the sender. */
+    private boolean familyTransfer;
 }

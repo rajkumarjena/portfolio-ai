@@ -49,4 +49,11 @@ public class MonthlyPlanEntry {
     @ColumnDefault("true")
     @Column(nullable = false)
     private boolean paid;
+
+    /**
+     * MP_V7 #5: a marker row saved when the X removes the default Miscellaneous
+     * row of one month, so that month's screen leaves the row out.
+     */
+    @ColumnDefault("false")
+    private Boolean hidden;
 }

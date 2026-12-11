@@ -4,16 +4,21 @@ import com.artech.portfolio.auth.service.CurrentUserService;
 import com.artech.portfolio.bondsip.entity.BondSip;
 import com.artech.portfolio.bondsip.repository.BondSipRepository;
 import com.artech.portfolio.client.entity.Client;
+import com.artech.portfolio.client.entity.ClientFamilyMember;
+import com.artech.portfolio.client.repository.ClientRepository;
 import com.artech.portfolio.creditcard.service.CreditCardService;
 import com.artech.portfolio.mfsip.entity.MfSipRegistration;
 import com.artech.portfolio.mfsip.repository.MfSipRegistrationRepository;
 import com.artech.portfolio.mfsip.util.MfSipConstants;
+import com.artech.portfolio.monthlyplanner.dto.FundTransferRequest;
 import com.artech.portfolio.monthlyplanner.dto.PlannerEntryRequest;
 import com.artech.portfolio.monthlyplanner.dto.PlannerLineView;
 import com.artech.portfolio.monthlyplanner.dto.PlannerMonthView;
 import com.artech.portfolio.monthlyplanner.dto.SavePlannerRequest;
+import com.artech.portfolio.monthlyplanner.entity.MonthlyFundTransfer;
 import com.artech.portfolio.monthlyplanner.entity.MonthlyPlanEntry;
 import com.artech.portfolio.monthlyplanner.entity.MonthlyPlanHistory;
+import com.artech.portfolio.monthlyplanner.repository.MonthlyFundTransferRepository;
 import com.artech.portfolio.monthlyplanner.repository.MonthlyPlanEntryRepository;
 import com.artech.portfolio.monthlyplanner.repository.MonthlyPlanHistoryRepository;
 import com.artech.portfolio.monthlyplanner.util.MonthlyPlannerConstants;
@@ -29,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,7 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -55,6 +63,8 @@ class MonthlyPlannerServiceImplTest {
 
     private MonthlyPlanEntryRepository planRepository;
     private MonthlyPlanHistoryRepository historyRepository;
+    private MonthlyFundTransferRepository fundTransferRepository;
+    private ClientRepository clientRepository;
     private BondSipRepository bondSipRepository;
     private MfSipRegistrationRepository mfSipRepository;
     private CreditCardService creditCardService;
@@ -64,6 +74,7 @@ class MonthlyPlannerServiceImplTest {
     private Client owner;
     private final List<MonthlyPlanEntry> entries = new ArrayList<>();
     private final List<MonthlyPlanHistory> historyRows = new ArrayList<>();
+    private final List<MonthlyFundTransfer> transfers = new ArrayList<>();
     private final List<BondSip> sips = new ArrayList<>();
     private final List<MfSipRegistration> mfSips = new ArrayList<>();
     private long nextId = 1;
@@ -72,6 +83,8 @@ class MonthlyPlannerServiceImplTest {
     void setUp() {
         planRepository = mock(MonthlyPlanEntryRepository.class);
         historyRepository = mock(MonthlyPlanHistoryRepository.class);
+        fundTransferRepository = mock(MonthlyFundTransferRepository.class);
+        clientRepository = mock(ClientRepository.class);
         bondSipRepository = mock(BondSipRepository.class);
         mfSipRepository = mock(MfSipRegistrationRepository.class);
         creditCardService = mock(CreditCardService.class);
@@ -83,6 +96,13 @@ class MonthlyPlannerServiceImplTest {
         owner.setName("Owner");
         when(currentUserService.requireClient()).thenReturn(owner);
         when(bondSipRepository.findByClientIdOrderByIdAsc(anyLong())).thenAnswer(inv -> sips);
+        when(fundTransferRepository.findByClientIdOrderByIdAsc(anyLong())).thenAnswer(inv -> transfers.stream()
+                .filter(t -> t.getClient() != null
+                        && Objects.equals(t.getClient().getId(), inv.getArgument(0)))
+                .toList());
+        when(fundTransferRepository.findByPayeeClientIdOrderByIdAsc(anyLong())).thenAnswer(inv -> transfers.stream()
+                .filter(t -> Objects.equals(t.getPayeeClientId(), inv.getArgument(0)))
+                .toList());
         when(mfSipRepository.findByClientIdOrderByIdAsc(anyLong())).thenAnswer(inv -> mfSips);
 
         when(planRepository.save(any(MonthlyPlanEntry.class))).thenAnswer(inv -> {
@@ -110,6 +130,16 @@ class MonthlyPlannerServiceImplTest {
                         .sorted(Comparator.comparing(MonthlyPlanEntry::getPlanMonth))
                         .toList());
 
+        when(planRepository.findByClientIdAndCategory(anyLong(), any(String.class)))
+                .thenAnswer(inv -> entries.stream()
+                        .filter(row -> belongsTo(row, inv.getArgument(0)))
+                        .filter(row -> Objects.equals(row.getCategory(), inv.getArgument(1)))
+                        .toList());
+        doAnswer(inv -> {
+            entries.remove(inv.getArgument(0));
+            return null;
+        }).when(planRepository).delete(any(MonthlyPlanEntry.class));
+
         when(historyRepository.findByClientIdAndPlanMonthOrderByCategoryAsc(
                 anyLong(), any(LocalDate.class))).thenAnswer(inv -> historyRows.stream()
                         .filter(row -> Objects.equals(row.getPlanMonth(), inv.getArgument(1)))
@@ -131,7 +161,8 @@ class MonthlyPlannerServiceImplTest {
 
         Clock clock = Clock.fixed(NOVEMBER_15.atStartOfDay(ZoneId.systemDefault()).toInstant(),
                 ZoneId.systemDefault());
-        service = new MonthlyPlannerServiceImpl(planRepository, historyRepository, bondSipRepository,
+        service = new MonthlyPlannerServiceImpl(planRepository, historyRepository,
+                fundTransferRepository, clientRepository, bondSipRepository,
                 mfSipRepository, creditCardService, currentUserService, clock, 1);
     }
 
@@ -743,5 +774,152 @@ class MonthlyPlannerServiceImplTest {
                 LocalDate.of(2026, 11, 30), NOVEMBER), "a late start only counts its own day");
         assertEquals(0, MonthlyPlannerServiceImpl.weeklyOccurrences(
                 LocalDate.of(2026, 12, 7), NOVEMBER), "a start in another month does not count yet");
+    }
+
+    // ---------------------------------------- MP_V7 deleting Miscellaneous rows
+
+    @Test
+    void deletingTheDefaultMiscellaneousRowRemovesItFromTheMonth() {
+        save("2026-11", MonthlyPlannerConstants.MISC_EARNING, 4000, false,
+                MonthlyPlannerConstants.FREQUENCY_MONTHLY);
+        assertTrue(service.month(NOVEMBER).getEarnings().stream()
+                .anyMatch(l -> MonthlyPlannerConstants.MISC_EARNING.equals(l.getCategory())));
+
+        PlannerMonthView view = service.deleteEntry(NOVEMBER,
+                MonthlyPlannerConstants.MISC_EARNING);
+
+        assertTrue(view.getEarnings().stream()
+                        .noneMatch(l -> MonthlyPlannerConstants.MISC_EARNING.equals(l.getCategory())),
+                "the X removes the default Miscellaneous row");
+        assertEquals(0.0, view.getEarningsTotal());
+    }
+
+    @Test
+    void deletingTheDefaultMiscellaneousRowLeavesTheOtherMonths() {
+        save("2026-11", MonthlyPlannerConstants.MISC_SPENDING, 1500, false,
+                MonthlyPlannerConstants.FREQUENCY_ONE_TIME, "2026-11-10", null);
+
+        service.deleteEntry(NOVEMBER, MonthlyPlannerConstants.MISC_SPENDING);
+        PlannerMonthView december = service.month(LocalDate.of(2026, 12, 1));
+
+        assertTrue(december.getSpending().stream()
+                        .anyMatch(l -> MonthlyPlannerConstants.MISC_SPENDING.equals(l.getCategory())),
+                "the other months keep their default Miscellaneous row");
+    }
+
+    @Test
+    void deletingAnAdditionalMiscellaneousRowRemovesIt() {
+        save("2026-11", MonthlyPlannerConstants.MISC_SPENDING + "#2", 700, false,
+                MonthlyPlannerConstants.FREQUENCY_MONTHLY);
+        assertTrue(service.month(NOVEMBER).getSpending().stream()
+                .anyMatch(l -> (MonthlyPlannerConstants.MISC_SPENDING + "#2")
+                        .equals(l.getCategory())));
+
+        PlannerMonthView view = service.deleteEntry(NOVEMBER,
+                MonthlyPlannerConstants.MISC_SPENDING + "#2");
+
+        assertTrue(view.getSpending().stream()
+                        .noneMatch(l -> (MonthlyPlannerConstants.MISC_SPENDING + "#2")
+                                .equals(l.getCategory())),
+                "the X removes the additional Miscellaneous row");
+        assertEquals(0.0, view.getSpendingTotal());
+    }
+
+    // ------------------------------------------------------ MP_V7 fund transfer
+
+    private Client familyMember(Long id, String name) {
+        Client member = new Client();
+        member.setId(id);
+        member.setName(name);
+        ClientFamilyMember link = new ClientFamilyMember();
+        link.setMember(member);
+        owner.addFamilyMember(link);
+        return member;
+    }
+
+    private MonthlyFundTransfer transfer(Long id, Long payeeId, String payeeName,
+                                         double amount, LocalDate date) {
+        MonthlyFundTransfer transfer = new MonthlyFundTransfer();
+        transfer.setId(id);
+        transfer.setClient(owner);
+        transfer.setPayeeClientId(payeeId);
+        transfer.setPayeeName(payeeName);
+        transfer.setFamily(true);
+        transfer.setAmount(amount);
+        transfer.setTransferDate(date);
+        transfer.setRecurring(false);
+        transfer.setFrequency(MonthlyPlannerConstants.FREQUENCY_ONE_TIME);
+        transfers.add(transfer);
+        return transfer;
+    }
+
+    @Test
+    void fundTransferIsAReadOnlyMiscellaneousRowOnBothSides() {
+        familyMember(5L, "Sonalika Mohapatra");
+        transfer(101L, 5L, "Sonalika Mohapatra", 5000,
+                LocalDate.of(2026, 11, 10));
+
+        PlannerMonthView sender = service.month(NOVEMBER);
+        PlannerLineView sent = line(sender.getSpending(), "MISC_SPENDING#FUND-101");
+        assertTrue(sent.isFundTransfer());
+        assertFalse(sent.isEditable());
+        assertEquals("Fund transfer to Sonalika Mohapatra(Family)", sent.getNote());
+        assertEquals(5000.0, sent.getAmount());
+        assertEquals(5000.0, sender.getSpendingTotal());
+
+        PlannerMonthView receiver = service.monthForClient(5L, NOVEMBER);
+        PlannerLineView received = line(receiver.getEarnings(), "MISC_EARNING#FUND-101");
+        assertTrue(received.isFundTransfer());
+        assertFalse(received.isEditable());
+        assertEquals("Fund received from Owner(Family)", received.getNote());
+        assertEquals(5000.0, receiver.getEarningsTotal());
+    }
+
+    @Test
+    void aOneTimeFundTransferBelongsToItsOwnMonthOnly() {
+        familyMember(5L, "Sonalika Mohapatra");
+        transfer(101L, 5L, "Sonalika Mohapatra", 5000,
+                LocalDate.of(2026, 11, 10));
+
+        PlannerMonthView december = service.monthForClient(5L, LocalDate.of(2026, 12, 1));
+        assertTrue(december.getEarnings().stream().noneMatch(PlannerLineView::isFundTransfer));
+        assertEquals(0.0, december.getEarningsTotal());
+    }
+
+    @Test
+    void savingAFundTransferAddsItToTheMonth() {
+        Client payee = familyMember(5L, "Sonalika Mohapatra");
+        when(clientRepository.findById(5L)).thenReturn(Optional.of(payee));
+        when(fundTransferRepository.save(any(MonthlyFundTransfer.class))).thenAnswer(inv -> {
+            MonthlyFundTransfer saved = inv.getArgument(0);
+            saved.setId(55L);
+            transfers.add(saved);
+            return saved;
+        });
+
+        FundTransferRequest request = new FundTransferRequest();
+        request.setPayeeClientId(5L);
+        request.setAmount(2500.0);
+        request.setTransferDate("2026-11-08");
+        request.setRecurring(true);
+        request.setFrequency(MonthlyPlannerConstants.FREQUENCY_MONTHLY);
+
+        PlannerMonthView view = service.saveFundTransfer(request);
+
+        PlannerLineView sent = line(view.getSpending(), "MISC_SPENDING#FUND-55");
+        assertEquals(2500.0, sent.getAmount());
+        assertEquals("Fund transfer to Sonalika Mohapatra(Family)", sent.getNote());
+        assertEquals(2500.0, view.getSpendingTotal());
+    }
+
+    @Test
+    void deletingAFundTransferRemovesItsRecord() {
+        MonthlyFundTransfer transfer = transfer(101L, 5L, "Sonalika Mohapatra", 5000,
+                LocalDate.of(2026, 11, 10));
+        when(fundTransferRepository.findById(101L)).thenReturn(Optional.of(transfer));
+
+        service.deleteFundTransfer(101L, NOVEMBER);
+
+        verify(fundTransferRepository).delete(transfer);
     }
 }

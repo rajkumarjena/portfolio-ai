@@ -1,5 +1,7 @@
 package com.artech.portfolio.monthlyplanner.service;
 
+import com.artech.portfolio.monthlyplanner.dto.FundTransferClientView;
+import com.artech.portfolio.monthlyplanner.dto.FundTransferRequest;
 import com.artech.portfolio.monthlyplanner.dto.PlannerHistoryRowView;
 import com.artech.portfolio.monthlyplanner.dto.PlannerMonthView;
 import com.artech.portfolio.monthlyplanner.dto.SavePlannerRequest;
@@ -39,4 +41,16 @@ public interface MonthlyPlannerService {
      * month and category - the data the analytics will be built from.
      */
     List<PlannerHistoryRowView> history(LocalDate from, LocalDate to);
+
+    /** MP_V7 #3: the "Fund Transfer to" drop-down - all clients matching 3+ characters. */
+    List<FundTransferClientView> fundTransferClients(String query);
+
+    /** MP_V7 #4: send a fund transfer; returns the month it belongs to. */
+    PlannerMonthView saveFundTransfer(FundTransferRequest request);
+
+    /** MP_V7 #5: the row's X removes the fund transfer on both sides. */
+    PlannerMonthView deleteFundTransfer(Long id, LocalDate month);
+
+    /** MP_V7 #5: the row's X removes a Miscellaneous entry of this client. */
+    PlannerMonthView deleteEntry(LocalDate month, String category);
 }

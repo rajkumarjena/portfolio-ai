@@ -17,4 +17,7 @@ public interface MonthlyPlanEntryRepository extends JpaRepository<MonthlyPlanEnt
      */
     List<MonthlyPlanEntry> findByClientIdAndPlanMonthLessThanEqualOrderByPlanMonthAsc(
             Long clientId, LocalDate planMonth);
+
+    /** MP_V7 #5: every row of one Miscellaneous category, so its X removes it everywhere. */
+    List<MonthlyPlanEntry> findByClientIdAndCategory(Long clientId, String category);
 }

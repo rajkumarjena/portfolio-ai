@@ -1,5 +1,7 @@
 package com.artech.portfolio.monthlyplanner.controller;
 
+import com.artech.portfolio.monthlyplanner.dto.FundTransferClientView;
+import com.artech.portfolio.monthlyplanner.dto.FundTransferRequest;
 import com.artech.portfolio.monthlyplanner.dto.PlannerHistoryRowView;
 import com.artech.portfolio.monthlyplanner.dto.PlannerMonthView;
 import com.artech.portfolio.monthlyplanner.dto.SavePlannerRequest;
@@ -42,6 +44,33 @@ public class MonthlyPlannerController {
     @PutMapping("/entries")
     public PlannerMonthView save(@RequestBody SavePlannerRequest request) {
         return plannerService.save(request);
+    }
+
+    /** MP_V7 #5: the X on a Miscellaneous row removes that record. */
+    @DeleteMapping("/entries")
+    public PlannerMonthView deleteEntry(@RequestParam(value = "month", required = false) String month,
+                                        @RequestParam("category") String category) {
+        return plannerService.deleteEntry(parse(month), category);
+    }
+
+    /** MP_V7 #3: matches for the "Fund Transfer to" drop-down. */
+    @GetMapping("/fund-transfer/clients")
+    public List<FundTransferClientView> fundTransferClients(@RequestParam("q") String query) {
+        return plannerService.fundTransferClients(query);
+    }
+
+    /** MP_V7 #4: send a fund transfer to another registered client. */
+    @PostMapping("/fund-transfers")
+    public PlannerMonthView saveFundTransfer(@RequestBody FundTransferRequest request) {
+        return plannerService.saveFundTransfer(request);
+    }
+
+    /** MP_V7 #5: the X on a fund transfer row removes the transfer. */
+    @DeleteMapping("/fund-transfers/{id}")
+    public PlannerMonthView deleteFundTransfer(
+            @PathVariable Long id,
+            @RequestParam(value = "month", required = false) String month) {
+        return plannerService.deleteFundTransfer(id, parse(month));
     }
 
     /**
