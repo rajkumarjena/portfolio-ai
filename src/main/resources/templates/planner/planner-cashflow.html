@@ -2,14 +2,8 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: page('Monthly Planner - Cash-Flow Report', ~{:: #content}, ~{:: #scripts})}">
 <body>
-<!-- MP_V1 #2: the plan side by side - the selected month and the following
-     month(s), so earnings and spending can be balanced before they happen. -->
 <main id="content" th:fragment="content" class="content" data-planner-report="true">
     <h1>Monthly Planner &mdash; Cash-Flow Report</h1>
-    <p class="muted">Every earning and obligation of the selected month and the following month
-        (the second column is the projection from the recurring entries and the Bond SIP
-        schedule). Figures are maintained on the Earnings / Spending screens.</p>
-
     <div id="plannerBanner" class="status-banner" style="display:none;"></div>
     <div id="cashFlowStatuses"></div>
 
