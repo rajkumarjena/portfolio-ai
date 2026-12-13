@@ -54,19 +54,35 @@
             <details class="nav-tree">
                 <summary class="nav-tree-parent"><i data-lucide="badge-indian-rupee"></i>Fixed Income</summary>
                 <div class="nav-tree-children">
-                    <span class="nav-tree-group">Term Deposits (Bank FDs)</span>
-                    <a th:href="@{/fds/fd-form.html}" class="nav-link"><i data-lucide="badge-indian-rupee"></i>Create Bank Fixed Deposit(FD)</a>
-                    <a th:href="@{/fds/fd-view.html}" class="nav-link"><i data-lucide="rows-3"></i>All Fixed Deposits</a>
+                    <!-- Term Deposits is a closed sub-tree, the same shape as the
+                         EPF and PPF sub-trees below it. -->
+                    <details class="nav-tree nav-subtree">
+                        <summary class="nav-tree-parent"><i data-lucide="landmark"></i>Term Deposits (Bank FDs)</summary>
+                        <div class="nav-tree-children">
+                            <a th:href="@{/fds/fd-form.html}" class="nav-link"><i data-lucide="badge-indian-rupee"></i>Create Bank Fixed Deposit(FD)</a>
+                            <a th:href="@{/fds/fd-view.html}" class="nav-link"><i data-lucide="rows-3"></i>All Fixed Deposits</a>
+                        </div>
+                    </details>
 
-                    <span class="nav-tree-group">Provident Funds - EPF</span>
-                    <a th:href="@{/pf/epf-account.html}" class="nav-link"><i data-lucide="landmark"></i>Feed / Sync EPF Account</a>
-                    <a th:href="@{/pf/epf-contribution.html}" class="nav-link"><i data-lucide="plus"></i>Log EPF Contributions</a>
-                    <a th:href="@{/pf/epf-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>EPF Returns &amp; Balance</a>
+                    <!-- FIX_INCOME_V3 #7: EPF and PPF are closed sub-trees inside
+                         Fixed Income, so only the group names show until opened. -->
+                    <details class="nav-tree nav-subtree">
+                        <summary class="nav-tree-parent"><i data-lucide="landmark"></i>PROVIDENT FUND - EPF</summary>
+                        <div class="nav-tree-children">
+                            <a th:href="@{/pf/epf-account.html}" class="nav-link"><i data-lucide="settings"></i>Feed / Sync EPF Account</a>
+                            <a th:href="@{/pf/epf-contribution.html}" class="nav-link"><i data-lucide="plus"></i>Log EPF Contribution</a>
+                            <a th:href="@{/pf/epf-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>EPF Returns and Balance</a>
+                        </div>
+                    </details>
 
-                    <span class="nav-tree-group">Provident Funds - PPF</span>
-                    <a th:href="@{/pf/ppf-account.html}" class="nav-link"><i data-lucide="settings"></i>Setup PPF Account</a>
-                    <a th:href="@{/pf/ppf-deposit.html}" class="nav-link"><i data-lucide="plus"></i>Deposit into PPF</a>
-                    <a th:href="@{/pf/ppf-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>PPF Returns &amp; Maturity</a>
+                    <details class="nav-tree nav-subtree">
+                        <summary class="nav-tree-parent"><i data-lucide="piggy-bank"></i>PROVIDENT FUND - PPF</summary>
+                        <div class="nav-tree-children">
+                            <a th:href="@{/pf/ppf-account.html}" class="nav-link"><i data-lucide="settings"></i>Setup PPF Account</a>
+                            <a th:href="@{/pf/ppf-deposit.html}" class="nav-link"><i data-lucide="plus"></i>Deposit Into PPF</a>
+                            <a th:href="@{/pf/ppf-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>PPF Returns and Maturity</a>
+                        </div>
+                    </details>
                 </div>
             </details>
 

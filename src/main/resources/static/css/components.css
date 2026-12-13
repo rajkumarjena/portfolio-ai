@@ -1476,3 +1476,90 @@ input.investment-type.sip {
     .epf-passbook-totals .row > span:first-child { grid-column: 1 / -1; }
     .epf-passbook-totals .row.head { display: none; }
 }
+
+/* -------------------------------- FIX_INCOME_V3 PPF report and forecast ---- */
+/* EPF and PPF are closed sub-trees inside the Fixed Income navigation, so the
+   group names are all that show until the user opens one. */
+.nav-subtree { margin-top: 0; }
+
+.nav-subtree > summary {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.nav-subtree .nav-tree-children { margin-left: var(--space-2); }
+
+/* Header strip of the PPF yearly statement - same shape as the EPF passbook. */
+.pf-report-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-4);
+    margin: var(--space-3) 0;
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+}
+
+.pf-report-head > div { min-width: 130px; }
+
+.pf-report-head .label {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.pf-report-head select { min-width: 140px; }
+
+.pf-report tr.pf-forecast-row td { background: var(--color-warn-soft); }
+
+/* Closing totals stay below the scrolling rows, like the printed statement. */
+.pf-report-totals {
+    margin-top: var(--space-3);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.pf-report-totals .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(4, minmax(80px, 140px));
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    font-variant-numeric: tabular-nums;
+}
+
+.pf-report-totals .row:last-child { border-bottom: 0; font-weight: 700; }
+
+.pf-report-totals .row.head {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    background: var(--color-neutral-soft);
+}
+
+/* FIX_INCOME_V3 #8: the forecast card reads as one block on every screen. */
+.pf-forecast-section { margin-bottom: var(--space-3); }
+
+@media (max-width: 700px) {
+    /* One amount per line, each with its own name, so nothing loses its label. */
+    .pf-report-totals .row { grid-template-columns: 1fr; gap: 4px; }
+    .pf-report-head > div { min-width: 100%; }
+    .pf-report-totals .row.head { display: none; }
+    .pf-report-totals .row > span:first-child { font-weight: 700; }
+    .pf-report-totals .row > span.amt {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-3);
+    }
+    .pf-report-totals .row > span.amt::before {
+        content: attr(data-label);
+        font-weight: 400;
+        color: var(--color-text-muted);
+    }
+}

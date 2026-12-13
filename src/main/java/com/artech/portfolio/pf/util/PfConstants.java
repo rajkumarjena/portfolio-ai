@@ -16,6 +16,10 @@ public final class PfConstants {
     public static final String EPF_TRANSFER_IN = "TRANSFER_IN";
     public static final String EPF_WITHDRAWAL = "WITHDRAWAL";
 
+    /** PPF account status (FIX_INCOME_V3 #2). */
+    public static final String PPF_STATUS_OPEN = "OPEN";
+    public static final String PPF_STATUS_CLOSED = "CLOSED";
+
     /** PPF allows at most 1.5 lakh of deposits in one financial year. */
     public static final double PPF_YEARLY_LIMIT = 150000.0;
     public static final int PPF_LOCK_IN_YEARS = 15;

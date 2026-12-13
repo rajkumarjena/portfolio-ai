@@ -10,72 +10,60 @@
     <div class="cards" id="ppfCards"></div>
     <div class="summary-bar" id="ppfMaturityNote"></div>
 
-    <h2>Annual Interest Credit</h2>
-    <div class="form-container">
+    <h2>PPF Yearly Statement</h2>
+    <div class="pf-report-head">
+        <div><span class="label">Bank</span><strong id="ppfBank">-</strong></div>
+        <div><span class="label">Account</span><strong id="ppfAccount">-</strong></div>
+        <div><span class="label">Nominee</span><strong id="ppfNominee">-</strong></div>
+        <div><span class="label">Maturity</span><strong id="ppfMaturityDate">-</strong></div>
+        <div>
+            <label for="ppfFinancialYear">Financial Year</label>
+            <select id="ppfFinancialYear"></select>
+        </div>
+    </div>
+
+    <div class="table-scroll">
+        <table class="data-table pf-report" id="ppfYearTable">
+            <thead>
+            <tr>
+                <th>Financial Year</th>
+                <th class="amt">Opening Balance</th>
+                <th class="amt">Deposits</th>
+                <th class="amt">Interest Credited</th>
+                <th class="amt">Closing Balance</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="pf-report-totals" id="ppfYearTotals"></div>
+    <p class="hint" id="ppfInterestNote"></p>
+
+    <h2>Forecast</h2>
+    <div class="form-container pf-forecast-section">
         <div class="form-left">
-            <form id="ppfInterestForm">
-                <div><label>Financial Year</label>
-                    <input type="text" name="financialYear" placeholder="For example 2025-26"></div>
-                <div><label>Interest Amount (&#8377;)</label>
-                    <input type="number" name="interestAmount" min="1" step="0.01" required></div>
-                <div><label>Credited Date</label><input type="date" name="creditedDate"></div>
-                <div><label>Notes</label><textarea name="notes"></textarea></div>
-                <button type="submit" class="primary">Add Interest Credit</button>
+            <form id="ppfForecastForm">
+                <div><label>Future Monthly Investment (&#8377;)</label>
+                    <input type="number" name="monthlyInvestment" min="0" step="0.01" value="5000" required></div>
+                <div><label>Future Interest Rate (%)</label>
+                    <input type="number" name="interestRate" min="0" max="100" step="0.01" value="7.1" required></div>
+                <div><label>Future Date</label>
+                    <input type="date" name="targetDate" required></div>
+                <button type="submit" class="primary">Show Forecast</button>
             </form>
         </div>
         <div class="form-right">
             <div class="calculation-card">
-                <h3>PPF Returns</h3>
-                <p class="hint">The bank credits interest once a year on 31 March. Add the amount from the passbook.</p>
-                <p class="hint">Total interest credited: <strong id="ppfInterestTotal">0</strong></p>
-            </div>
-
-            <div class="calculation-card">
-                <h3>Forecast</h3>
-                <p class="hint">See the balance on 31 March of a future year if you keep depositing the same amount before 5 April every year. Interest is added once a year at the PPF rate set in the account.</p>
-                <form id="ppfForecastForm" class="pf-forecast-form">
-                    <div><label>Deposit Date (each year)</label>
-                        <input type="date" name="depositDate" required></div>
-                    <div><label>Yearly Deposit (&#8377;)</label>
-                        <input type="number" name="annualDeposit" min="0" step="1" value="10000" required></div>
-                    <div><label>Forecast Year (31 March)</label>
-                        <input type="number" name="forecastYear" min="2026" max="2100" step="1" required></div>
-                    <button type="submit" class="primary">Show Forecast</button>
-                </form>
-                <div id="ppfForecastResult"></div>
+                <h3>How the forecast works</h3>
+                <p class="hint">The forecast starts from the current PPF corpus, adds the future monthly
+                    investment and the interest each month at rate / 12, and carries the balance to the
+                    next year until the future date.</p>
+                <p class="hint">The forecast is an estimate. It uses the rate you feed, not a declared rate.</p>
             </div>
         </div>
     </div>
-
-    <h2>Interest Credits</h2>
-    <div class="table-scroll">
-        <table class="data-table" id="ppfInterestTable">
-            <thead>
-            <tr>
-                <th>Financial Year</th>
-                <th>Interest Amount</th>
-                <th>Credited Date</th>
-                <th>Notes</th>
-                <th>Action</th>
-            </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
-    </div>
-
-    <h2>Deposits</h2>
-    <div class="table-scroll">
-        <table class="data-table" id="ppfViewDepositTable">
-            <thead>
-            <tr>
-                <th>Date</th>
-                <th>Amount</th>
-                <th>Type</th>
-            </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
-    </div>
+    <div id="ppfForecastResult"></div>
 
     <div class="nav-buttons">
         <a class="btn" href="/pf/ppf-account.html"><i data-lucide="settings"></i>PPF Account</a>

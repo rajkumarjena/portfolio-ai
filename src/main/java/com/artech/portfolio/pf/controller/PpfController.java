@@ -1,11 +1,12 @@
 package com.artech.portfolio.pf.controller;
 
-import com.artech.portfolio.pf.dto.PpfForecast;
-import com.artech.portfolio.pf.dto.PpfForecastRequest;
+import com.artech.portfolio.pf.dto.PfForecast;
+import com.artech.portfolio.pf.dto.PfForecastRequest;
+import com.artech.portfolio.pf.dto.PpfReport;
 import com.artech.portfolio.pf.dto.PpfView;
 import com.artech.portfolio.pf.entity.PpfAccount;
 import com.artech.portfolio.pf.entity.PpfDeposit;
-import com.artech.portfolio.pf.entity.PpfInterestCredit;
+import com.artech.portfolio.pf.entity.PpfRate;
 import com.artech.portfolio.pf.service.PpfService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
@@ -35,14 +37,29 @@ public class PpfController {
         return ppfService.getView();
     }
 
+    @GetMapping("/report")
+    public PpfReport getReport(@RequestParam(required = false) String financialYear) {
+        return ppfService.report(financialYear);
+    }
+
     @PostMapping("/forecast")
-    public PpfForecast forecast(@RequestBody PpfForecastRequest request) {
+    public PfForecast forecast(@RequestBody PfForecastRequest request) {
         return ppfService.forecast(request);
     }
 
     @PostMapping("/account")
     public PpfAccount saveAccount(@RequestBody PpfAccount details) {
         return ppfService.saveAccount(details);
+    }
+
+    @PostMapping("/rates")
+    public PpfRate saveRate(@RequestBody PpfRate details) {
+        return ppfService.saveRate(details);
+    }
+
+    @DeleteMapping("/rates/{id}")
+    public void deleteRate(@PathVariable Long id) {
+        ppfService.deleteRate(id);
     }
 
     @PostMapping("/deposits")
@@ -53,16 +70,6 @@ public class PpfController {
     @DeleteMapping("/deposits/{id}")
     public void deleteDeposit(@PathVariable Long id) {
         ppfService.deleteDeposit(id);
-    }
-
-    @PostMapping("/interest")
-    public PpfInterestCredit addInterestCredit(@RequestBody PpfInterestCredit details) {
-        return ppfService.addInterestCredit(details);
-    }
-
-    @DeleteMapping("/interest/{id}")
-    public void deleteInterestCredit(@PathVariable Long id) {
-        ppfService.deleteInterestCredit(id);
     }
 
     @ExceptionHandler(RuntimeException.class)

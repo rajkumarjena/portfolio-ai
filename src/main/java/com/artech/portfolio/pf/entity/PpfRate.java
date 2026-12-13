@@ -16,11 +16,13 @@ import lombok.Data;
 import java.time.LocalDate;
 
 /**
- * FIX_INCOME_V1 2b-iii: the annual PPF interest that the bank credits.
+ * FIX_INCOME_V3 #4: one declared PPF interest rate and the day it starts to
+ * apply, normally 1 April. Each financial year uses the newest rate declared
+ * on or before its first day, so an old year keeps the old rate.
  */
 @Entity
 @Data
-public class PpfInterestCredit {
+public class PpfRate {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -37,9 +39,9 @@ public class PpfInterestCredit {
         return account == null ? null : account.getId();
     }
 
-    /** Financial year label, for example 2025-26. */
-    private String financialYear;
-    private double interestAmount;
-    private LocalDate creditedDate;
+    /** First day the rate applies, normally 1 April of a financial year. */
+    private LocalDate effectiveDate;
+
+    private double interestRate;
     private String notes;
 }

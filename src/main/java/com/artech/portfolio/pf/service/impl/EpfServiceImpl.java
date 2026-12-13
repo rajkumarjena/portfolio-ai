@@ -5,6 +5,8 @@ import com.artech.portfolio.client.entity.Client;
 import com.artech.portfolio.pf.dto.EpfReport;
 import com.artech.portfolio.pf.dto.EpfSyncResult;
 import com.artech.portfolio.pf.dto.EpfView;
+import com.artech.portfolio.pf.dto.PfForecast;
+import com.artech.portfolio.pf.dto.PfForecastRequest;
 import com.artech.portfolio.pf.entity.EpfAccount;
 import com.artech.portfolio.pf.entity.EpfContribution;
 import com.artech.portfolio.pf.entity.EpfRate;
@@ -13,6 +15,8 @@ import com.artech.portfolio.pf.repository.EpfContributionRepository;
 import com.artech.portfolio.pf.repository.EpfRateRepository;
 import com.artech.portfolio.pf.service.EpfService;
 import com.artech.portfolio.pf.util.EpfCalculator;
+import com.artech.portfolio.pf.util.PfFinancialYear;
+import com.artech.portfolio.pf.util.PfForecastCalculator;
 import com.artech.portfolio.pf.util.PfConstants;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -102,6 +106,15 @@ public class EpfServiceImpl implements EpfService {
         return EpfCalculator.report(account, contributions(account.getId()),
                 rateRepository.findByAccount_IdOrderByEffectiveDateDesc(account.getId()),
                 financialYear, LocalDate.now());
+    }
+
+    @Override
+    public PfForecast forecast(PfForecastRequest request) {
+        EpfAccount account = requireAccount();
+        EpfReport current = EpfCalculator.report(account, contributions(account.getId()),
+                rateRepository.findByAccount_IdOrderByEffectiveDateDesc(account.getId()),
+                PfFinancialYear.longLabel(LocalDate.now()), LocalDate.now());
+        return PfForecastCalculator.forecast(current.getTotalClosing(), request, LocalDate.now());
     }
 
     @Override

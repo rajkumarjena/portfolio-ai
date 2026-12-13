@@ -3,6 +3,8 @@ package com.artech.portfolio.pf.controller;
 import com.artech.portfolio.pf.dto.EpfReport;
 import com.artech.portfolio.pf.dto.EpfSyncResult;
 import com.artech.portfolio.pf.dto.EpfView;
+import com.artech.portfolio.pf.dto.PfForecast;
+import com.artech.portfolio.pf.dto.PfForecastRequest;
 import com.artech.portfolio.pf.entity.EpfAccount;
 import com.artech.portfolio.pf.entity.EpfContribution;
 import com.artech.portfolio.pf.entity.EpfRate;
@@ -39,6 +41,11 @@ public class EpfController {
     @GetMapping("/report")
     public EpfReport getReport(@RequestParam(required = false) String financialYear) {
         return epfService.report(financialYear);
+    }
+
+    @PostMapping("/forecast")
+    public PfForecast forecast(@RequestBody PfForecastRequest request) {
+        return epfService.forecast(request);
     }
 
     @PostMapping("/account")

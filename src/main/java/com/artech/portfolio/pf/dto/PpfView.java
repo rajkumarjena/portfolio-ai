@@ -1,7 +1,7 @@
 package com.artech.portfolio.pf.dto;
 
 import com.artech.portfolio.pf.entity.PpfDeposit;
-import com.artech.portfolio.pf.entity.PpfInterestCredit;
+import com.artech.portfolio.pf.entity.PpfRate;
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -9,25 +9,26 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * FIX_INCOME_V1 2b-iii: PPF returns, maturity and the yearly deposit limit,
- * computed on the server.
+ * FIX_INCOME_V3: the PPF account header, the carried-forward balance, the bank
+ * accounts the client can pick from, the yearly deposit limit and the declared
+ * rates - shared by the three PPF screens.
  */
 @Data
 public class PpfView {
 
     private boolean configured;
     private String accountNumber;
+    private Long bankAccountId;
     private String bankName;
-    private LocalDate openingDate;
-    private double openingBalance;
-    private double interestRate;
+    private String memberName;
+    private String nominee;
     private String status;
-    private int extensionYears;
-    private String notes;
-
+    private LocalDate accountOpenDate;
     private LocalDate maturityDate;
     private boolean matured;
-    private int lockInYears;
+
+    private LocalDate openingDate;
+    private double openingBalance;
 
     private double depositsTotal;
     private double interestTotal;
@@ -39,5 +40,15 @@ public class PpfView {
     private double financialYearRemaining;
 
     private List<PpfDeposit> deposits = new ArrayList<>();
-    private List<PpfInterestCredit> interestCredits = new ArrayList<>();
+    private List<PpfRate> rates = new ArrayList<>();
+    /** Bank accounts of the signed-in client, so the bank name is picked, not typed. */
+    private List<BankOption> bankAccounts = new ArrayList<>();
+
+    @Data
+    public static class BankOption {
+        private Long id;
+        private String bankName;
+        private String accountNumber;
+        private String ifsc;
+    }
 }

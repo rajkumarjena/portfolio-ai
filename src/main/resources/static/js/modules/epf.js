@@ -338,6 +338,57 @@
                 banner(err.message, true);
             }
         });
+
+        setupForecast();
+    }
+
+    // FIX_INCOME_V3 #8: future monthly investment, future rate, future date.
+    function setupForecast() {
+        const form = byId('epfForecastForm');
+        const box = byId('epfForecastResult');
+        if (!form || !box) return;
+
+        const inFiveYears = new Date();
+        inFiveYears.setFullYear(inFiveYears.getFullYear() + 5);
+        form.targetDate.value = inFiveYears.toISOString().slice(0, 10);
+
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
+            try {
+                const forecast = await Api.post('/api/epf/forecast', {
+                    monthlyInvestment: num(form.monthlyInvestment.value),
+                    interestRate: num(form.interestRate.value),
+                    targetDate: form.targetDate.value
+                });
+                renderForecast(box, forecast);
+            } catch (err) {
+                banner(err.message, true);
+            }
+        });
+    }
+
+    function renderForecast(box, f) {
+        const rows = f.rows || [];
+        let html = `<div class="pf-forecast-result">
+            <p class="hint">Corpus on ${displayDate(f.targetDate)}</p>
+            <div class="value">${money(f.projectedBalance)}</div>
+            <p class="hint">You invest ${money(f.totalInvestments)} more and earn ${money(f.totalInterest)}
+                interest at ${money(f.interestRate)}% over ${f.months} months.</p>`;
+        if (rows.length) {
+            html += `<div class="table-scroll"><table class="data-table">
+                <thead><tr><th>Financial Year</th><th class="amt">Opening</th>
+                <th class="amt">Investments</th><th class="amt">Interest</th>
+                <th class="amt">Closing</th></tr></thead>
+                <tbody>${rows.map(row => `<tr>
+                    <td>${esc(row.financialYear)}</td>
+                    <td class="amt">${money(row.openingBalance)}</td>
+                    <td class="amt">${money(row.investments)}</td>
+                    <td class="amt">${money(row.interest)}</td>
+                    <td class="amt">${money(row.closingBalance)}</td>
+                </tr>`).join('')}</tbody></table></div>`;
+        }
+        html += '</div>';
+        box.innerHTML = html;
     }
 
     document.addEventListener('DOMContentLoaded', () => {
