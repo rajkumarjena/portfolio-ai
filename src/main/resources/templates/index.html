@@ -3,14 +3,7 @@
       th:replace="~{layout :: page('Dashboard', ~{:: #content}, ~{:: #scripts})}">
 <body>
 <main id="content" th:fragment="content" class="content">
-    <!-- BONDBP_V6 #2: the widget panel sits ON TOP of the screen, widgets
-         arranged left to right; the existing dashboard screen stays exactly
-         as it is below it. MP_V4 #2: the Monthly Planner card is first in the
-         DOM (so it is the first thing on a small screen) and is ordered into
-         the middle of the strip on a wide screen. -->
     <section class="widget-panel" aria-label="Portfolio summary widgets">
-        <!-- MP_V4 #1/#4: Self and Family, current month and next month. It
-             uses the same card/table chrome as the Mutual Funds summary. -->
         <article class="widget-card widget-card-wide widget-card-planner" tabindex="0"
                  aria-label="Monthly Planner summary">
             <header class="widget-head">
@@ -43,8 +36,6 @@
             <footer class="widget-foot" id="plannerWidgetFoot"></footer>
         </article>
 
-        <!-- v6.1: tabindex makes the tile focusable so keyboard users get
-             the same zoom (:focus-within mirrors :hover in components.css). -->
         <article class="widget-card widget-card-bonds" tabindex="0">
             <header class="widget-head">
                 <span class="widget-icon"><i data-lucide="landmark"></i></span>
@@ -53,7 +44,6 @@
                     <span class="widget-sub">Portfolio Summary</span>
                 </div>
             </header>
-            <!-- #3: columns exactly as the sample widget report defines them -->
             <table class="widget-table" id="bondWidgetTable">
                 <thead>
                 <tr>
@@ -69,10 +59,6 @@
             <footer class="widget-foot" id="bondWidgetFoot"></footer>
         </article>
 
-        <!-- MFR_V11 #4: the Mutual Funds card sits right next to the Bonds card -
-             same chrome, same hover / keyboard zoom (app.js) and the same
-             server-computed figures, with the four columns of the sample sheet
-             (#2): Investment and Market Value for Self and for Family. -->
         <article class="widget-card widget-card-wide widget-card-mf" tabindex="0">
             <header class="widget-head">
                 <span class="widget-icon"><i data-lucide="briefcase"></i></span>
@@ -104,70 +90,6 @@
             <footer class="widget-foot" id="mfWidgetFoot"></footer>
         </article>
     </section>
-
-    <h1>Portfolio Dashboard</h1>
-    <p class="muted" th:if="${currentUser != null}">
-        Signed in as <strong th:text="${currentUser.displayName}">User (USER)</strong>
-        &mdash; every investment below is tracked against your client id.
-    </p>
-
-    <div class="dash-grid">
-        <div class="dash-card">
-            <h2><i data-lucide="landmark"></i>Bonds</h2>
-            <div class="dash-links">
-                <a href="/bonds/bond-form.html"><i data-lucide="circle-plus"></i>Add New Bond</a>
-                <a href="/bonds/bond-view.html"><i data-lucide="scroll-text"></i>View Bonds</a>
-                <a href="/bonds/bond-return-report.html"><i data-lucide="chart-no-axes-combined"></i>Bond Returns Report</a>
-            </div>
-        </div>
-
-        <div class="dash-card">
-            <h2><i data-lucide="badge-indian-rupee"></i>Bank Deposits</h2>
-            <div class="dash-links">
-                <a href="/fds/fd-form.html"><i data-lucide="circle-plus"></i>New Fixed Deposit(FD)</a>
-                <a href="/fds/fd-view.html"><i data-lucide="rows-3"></i>View Fixed Deposits</a>
-                <a href="/fds/rd-form.html"><i data-lucide="circle-plus"></i>New Recurring Deposit(RD)</a>
-                <a href="/fds/rd-view.html"><i data-lucide="rows-3"></i>View Recurring Deposits</a>
-            </div>
-        </div>
-
-        <div class="dash-card">
-            <h2><i data-lucide="briefcase"></i>Mutual Funds</h2>
-            <div class="dash-links">
-                <a href="/mutualfunds/mf-sip-form.html"><i data-lucide="circle-plus"></i>Add New Mutual Fund SIP</a>
-                <a href="/mutualfunds/mf-view.html"><i data-lucide="list-checks"></i>View Active Mutual Fund SIPs</a>
-                <a href="/mutualfunds/mf-portfolio.html"><i data-lucide="layout-grid"></i>Mutual Fund Portfolios</a>
-                <a href="/mutualfunds/mf-portfolio-transactions.html"><i data-lucide="list"></i>Mutual Fund Portfolio Transactions</a>
-                <a href="/mutualfunds/mf-import.html"><i data-lucide="file-up"></i>Import Mutual Fund from MF Central</a>
-                <a href="/mutualfunds/mf-import-view.html"><i data-lucide="refresh-cw"></i>Validate and Sync Mutual Fund</a>
-            </div>
-        </div>
-
-        <div class="dash-card">
-            <h2><i data-lucide="candlestick-chart"></i>Shares</h2>
-            <div class="dash-links">
-                <a href="/shares/share-form.html"><i data-lucide="circle-plus"></i>Add New Share</a>
-                <a href="/shares/share-view.html"><i data-lucide="scroll-text"></i>View Shares</a>
-            </div>
-        </div>
-
-        <div class="dash-card">
-            <h2><i data-lucide="package"></i>Smallcase</h2>
-            <div class="dash-links">
-                <a href="/smallcase/smallcase-form.html"><i data-lucide="circle-plus"></i>Add New Smallcase</a>
-                <a href="/smallcase/smallcase-view.html"><i data-lucide="scroll-text"></i>View Smallcases</a>
-            </div>
-        </div>
-
-        <div class="dash-card">
-            <h2><i data-lucide="settings"></i>Application</h2>
-            <div class="dash-links">
-                <a href="/app-param-config.html"><i data-lucide="sliders-horizontal"></i>Add Application Parameter</a>
-                <a href="/app-client-config.html"><i data-lucide="user-plus"></i>Add Client</a>
-                <a href="/app-client-view.html"><i data-lucide="users"></i>View Clients</a>
-            </div>
-        </div>
-    </div>
 </main>
 
 <th:block id="scripts" th:fragment="scripts">

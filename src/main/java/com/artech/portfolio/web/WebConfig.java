@@ -55,6 +55,14 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addViewController("/fds/fd-form.html").setViewName("fds/fd-form");
         registry.addViewController("/fds/fd-view.html").setViewName("fds/fd-view");
 
+        // FIX_INCOME_V1: provident funds - EPF and PPF.
+        registry.addViewController("/pf/epf-account.html").setViewName("pf/epf-account");
+        registry.addViewController("/pf/epf-contribution.html").setViewName("pf/epf-contribution");
+        registry.addViewController("/pf/epf-view.html").setViewName("pf/epf-view");
+        registry.addViewController("/pf/ppf-account.html").setViewName("pf/ppf-account");
+        registry.addViewController("/pf/ppf-deposit.html").setViewName("pf/ppf-deposit");
+        registry.addViewController("/pf/ppf-view.html").setViewName("pf/ppf-view");
+
         registry.addViewController("/mutualfunds/mf-sip-form.html").setViewName("mutualfunds/mf-sip-form");
         registry.addViewController("/mutualfunds/mf-view.html").setViewName("mutualfunds/mf-view");
         registry.addViewController("/mutualfunds/mf-portfolio.html").setViewName("mutualfunds/mf-portfolio");

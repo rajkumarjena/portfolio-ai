@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('EPF Returns and Balance', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>EPF Returns &amp; Balance</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="cards" id="epfCards"></div>
+
+    <h2>Member Passbook</h2>
+    <div class="epf-passbook-head">
+        <div><span class="label">Establishment</span><strong id="epfEstablishment">-</strong></div>
+        <div><span class="label">Member</span><strong id="epfMember">-</strong></div>
+        <div><span class="label">UAN</span><strong id="epfUan">-</strong></div>
+        <div>
+            <label for="epfFinancialYear">Financial Year</label>
+            <select id="epfFinancialYear"></select>
+        </div>
+    </div>
+
+    <div class="table-scroll">
+        <table class="data-table epf-passbook" id="epfPassbookTable">
+            <thead>
+            <tr>
+                <th>Wage Month</th>
+                <th>Transaction</th>
+                <th>Transaction Type</th>
+                <th class="amt">Employee</th>
+                <th class="amt">Employer</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="epf-passbook-totals" id="epfPassbookTotals"></div>
+
+    <p class="hint" id="epfInterestNote"></p>
+
+    <h2>Forecast</h2>
+    <div class="form-container pf-forecast-section">
+        <div class="form-left">
+            <form id="epfForecastForm">
+                <div><label>Future Monthly Investment (&#8377;)</label>
+                    <input type="number" name="monthlyInvestment" min="0" step="0.01" value="5000" required></div>
+                <div><label>Future Interest Rate (%)</label>
+                    <input type="number" name="interestRate" min="0" max="100" step="0.01" value="8.25" required></div>
+                <div><label>Future Date</label>
+                    <input type="date" name="targetDate" required></div>
+                <button type="submit" class="primary">Show Forecast</button>
+            </form>
+        </div>
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>How the forecast works</h3>
+                <p class="hint">The forecast starts from the current EPF corpus, adds the future monthly
+                    investment and the interest each month at rate / 12, and carries the balance to the
+                    next year until the future date.</p>
+                <p class="hint">The forecast is an estimate. It uses the rate you feed, not a declared rate.</p>
+            </div>
+        </div>
+    </div>
+    <div id="epfForecastResult"></div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/pf/epf-account.html"><i data-lucide="settings"></i>EPF Account</a>
+        <a class="btn" href="/pf/epf-contribution.html"><i data-lucide="plus"></i>Log Contributions</a>
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/epf.js}"></script>
+</th:block>
+</body>
+</html>

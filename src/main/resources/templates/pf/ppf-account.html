@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Setup PPF Account', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>PPF Account - Setup</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="ppfAccountForm">
+                <div><label>PPF Account Number</label>
+                    <input type="text" name="accountNumber" required></div>
+                <div><label>Bank Account</label>
+                    <select name="bankAccountId" id="ppfBankSelect" required>
+                        <option value="">Choose the bank account</option>
+                    </select>
+                    <p class="hint" id="ppfBankHint">The bank name comes from the client bank accounts.
+                        Pick the account that holds the PPF.</p>
+                </div>
+                <div><label>Account Open Date</label>
+                    <input type="date" name="accountOpenDate" required></div>
+                <div><label>Account Maturity Date</label>
+                    <input type="date" name="maturityDate">
+                    <p class="hint">Leave empty to use the open date plus 15 years.</p>
+                </div>
+                <div><label>Nominee</label>
+                    <input type="text" name="nominee" maxlength="60" placeholder="For example Y or the nominee name"></div>
+                <div><label>Account Status</label>
+                    <select name="status">
+                        <option value="OPEN">Open</option>
+                        <option value="CLOSED">Closed</option>
+                    </select>
+                </div>
+                <div><label>Carried Forward As On</label>
+                    <input type="date" name="openingDate" required>
+                    <p class="hint">The day of the closing balance in the last statement, normally 31 March.</p>
+                </div>
+                <div><label>Carried Forward Balance (&#8377;)</label>
+                    <input type="number" name="openingBalance" min="0" step="0.01" value="0" required></div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+                <button type="submit" class="primary">Save PPF Account</button>
+            </form>
+        </div>
+
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>From the bank statement</h3>
+                <p class="hint">Copy the account number, the open date, the nominee and the status from
+                    the PPF statement header. Pick the bank account that holds the PPF - a client can
+                    have a savings account and a PPF account in the same bank.</p>
+                <p class="hint">The carried-forward balance is the "Brought Forward" amount of the first
+                    year you want to track. The report adds the deposits and the interest of each year
+                    from there.</p>
+                <p class="hint">The maximum deposit is &#8377;1,50,000 in one financial year (1 April to 31 March).</p>
+                <div class="nav-buttons">
+                    <a class="btn" href="/pf/ppf-deposit.html"><i data-lucide="plus"></i>Deposit into PPF</a>
+                    <a class="btn" href="/pf/ppf-view.html"><i data-lucide="chart-no-axes-column"></i>Returns &amp; Maturity</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h2>PPF Interest Rate History</h2>
+    <div class="form-container">
+        <div class="form-left">
+            <form id="ppfRateForm">
+                <div><label>Effective Date</label>
+                    <input type="date" name="effectiveDate" required></div>
+                <div><label>Interest Rate (%)</label>
+                    <input type="number" name="interestRate" min="0.01" max="100" step="0.01"
+                           placeholder="For example 7.1" required></div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+                <button type="submit" class="primary">Add / Update Rate</button>
+            </form>
+        </div>
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>How the rate is used</h3>
+                <p class="hint">Enter the rate the government declared and the day it starts, normally
+                    1 April. The rate applies until the next rate starts.</p>
+                <p class="hint">Example: 7.00% from 01/04/2022 and 7.10% from 01/04/2025. The years
+                    2022-2023 to 2024-2025 use 7.00%, and 2025-2026 onward use 7.10%.</p>
+                <p class="hint">A year without a declared rate uses the latest rate before it, or 7.10%
+                    when none is fed.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="table-scroll">
+        <table class="data-table" id="ppfRateTable">
+            <thead>
+            <tr>
+                <th>Effective Date</th>
+                <th class="amt">Interest Rate (%)</th>
+                <th>Notes</th>
+                <th>Action</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+        <a class="btn" href="/pf/epf-account.html"><i data-lucide="landmark"></i>EPF Account</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/ppf.js}"></script>
+</th:block>
+</body>
+</html>

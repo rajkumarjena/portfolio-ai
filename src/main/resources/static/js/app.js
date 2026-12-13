@@ -21,9 +21,15 @@
             // ADMIN_V3: links now live inside collapsible tree groups -
             // expand the group that contains the current page, otherwise
             // the highlighted link would be hidden.
+            // FIX_INCOME_V3: open every tree above the link, including the
+            // Fixed Income parent of the EPF / PPF sub-trees.
             if (active && link.closest) {
                 var group = link.closest('.nav-tree');
-                if (group && !group.open) group.open = true;
+                while (group) {
+                    if (!group.open) group.open = true;
+                    group = group.parentElement
+                        ? group.parentElement.closest('.nav-tree') : null;
+                }
             }
         });
     }
