@@ -1,19 +1,4 @@
 <!DOCTYPE html>
-<!--
-  Master layout (CONSISTENCY.md 1). Pages compose themselves from it:
-
-      <html th:replace="~{layout :: page('Bond Entry', ~{:: #content}, ~{:: #scripts})}">
-      <body>
-        <main id="content" th:fragment="content" class="content"> ...page body... </main>
-        <th:block id="scripts" th:fragment="scripts">
-            <script th:src="@{/js/modules/bond-form.js}"></script>
-        </th:block>
-      </body>
-      </html>
-
-  Only the page body is written per screen - head, sidebar, the signed-in
-  user chip (top-right, CONSISTENCY.md 5) and footer live here once.
--->
 <html lang="en" xmlns:th="http://www.thymeleaf.org"
       th:fragment="page(title, content, scripts)">
 <head>
@@ -22,14 +7,11 @@
     <title th:text="${title} + ' | Portfolio'">Portfolio</title>
     <link rel="stylesheet" th:href="@{/css/global.css}">
     <link rel="stylesheet" th:href="@{/css/components.css}">
-    <!-- Single icon set for the whole app (CONSISTENCY.md 4) -->
     <script th:src="@{/js/vendor/lucide.min.js}"></script>
 </head>
 
 <body>
-<!-- BACKUP.md 4/5: running warning for a database backup/refresh. Server-rendered
-     with the current state, then kept up to date by the status poll in app.js -
-     it disappears by itself when the process finishes. -->
+
 <div class="maint-banner" id="maintBanner" role="alert"
      th:classappend="${maintenance != null and maintenance.active} ? ' visible'">
     <span class="maint-banner-track" id="maintBannerText"
@@ -37,7 +19,6 @@
 </div>
 
 <div class="app">
-    <!-- ============================================================ sidebar -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
             <span class="brand-mark">P</span>
@@ -46,10 +27,6 @@
         <nav class="sidebar-nav">
             <a th:href="@{/index.html}" class="nav-link"><i data-lucide="layout-dashboard"></i>Dashboard</a>
 
-            <!-- ADMIN_V3: the left panel is a tree - one collapsible group per
-                 dashboard section (Bonds, Mutual Funds, FD, Shares, Smallcase,
-                 Application, Administration). Groups start collapsed; app.js
-                 opens the one that contains the page you are currently on. -->
             <details class="nav-tree">
                 <summary class="nav-tree-parent"><i data-lucide="landmark"></i>Bonds</summary>
                 <div class="nav-tree-children">
@@ -72,16 +49,27 @@
                 </div>
             </details>
 
+            <!-- FIX_INCOME_V1: Fixed Income is grouped like the requirements file -
+                 Term Deposits, then the EPF and PPF provident funds. -->
             <details class="nav-tree">
-                <summary class="nav-tree-parent"><i data-lucide="badge-indian-rupee"></i>Bank Deposits</summary>
+                <summary class="nav-tree-parent"><i data-lucide="badge-indian-rupee"></i>Fixed Income</summary>
                 <div class="nav-tree-children">
-                    <a th:href="@{/fds/fd-form.html}" class="nav-link"><i data-lucide="badge-indian-rupee"></i>New Fixed Deposit(FD)</a>
-                    <a th:href="@{/fds/fd-view.html}" class="nav-link"><i data-lucide="rows-3"></i>View Fixed Deposits</a>
+                    <span class="nav-tree-group">Term Deposits (Bank FDs)</span>
+                    <a th:href="@{/fds/fd-form.html}" class="nav-link"><i data-lucide="badge-indian-rupee"></i>Create Bank Fixed Deposit(FD)</a>
+                    <a th:href="@{/fds/fd-view.html}" class="nav-link"><i data-lucide="rows-3"></i>All Fixed Deposits</a>
+
+                    <span class="nav-tree-group">Provident Funds - EPF</span>
+                    <a th:href="@{/pf/epf-account.html}" class="nav-link"><i data-lucide="landmark"></i>Feed / Sync EPF Account</a>
+                    <a th:href="@{/pf/epf-contribution.html}" class="nav-link"><i data-lucide="plus"></i>Log EPF Contributions</a>
+                    <a th:href="@{/pf/epf-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>EPF Returns &amp; Balance</a>
+
+                    <span class="nav-tree-group">Provident Funds - PPF</span>
+                    <a th:href="@{/pf/ppf-account.html}" class="nav-link"><i data-lucide="settings"></i>Setup PPF Account</a>
+                    <a th:href="@{/pf/ppf-deposit.html}" class="nav-link"><i data-lucide="plus"></i>Deposit into PPF</a>
+                    <a th:href="@{/pf/ppf-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>PPF Returns &amp; Maturity</a>
                 </div>
             </details>
 
-            <!-- MP_V1 #2/#6: Monthly Planner - earnings, obligations and the
-                 cash-flow report, one tree group like every other module. -->
             <details class="nav-tree">
                 <summary class="nav-tree-parent"><i data-lucide="wallet"></i>Monthly Planner</summary>
                 <div class="nav-tree-children">
@@ -130,14 +118,12 @@
         </nav>
     </aside>
 
-    <!-- ============================================================== main -->
     <div class="main">
         <header class="topbar">
             <button class="menu-toggle" id="menuToggle" type="button" aria-label="Toggle navigation">
                 <i data-lucide="menu"></i>
             </button>
             <div class="topbar-title"></div>
-            <!-- Signed-in user, top-right on every page (CONSISTENCY.md 5) -->
             <div class="user-box" th:if="${currentUser != null}">
                 <span class="user-chip">
                     <i data-lucide="circle-user-round"></i>
@@ -159,8 +145,6 @@
     </div>
 </div>
 
-<!-- Role for the page scripts (BONDBP A.5/A.6): server-rendered once, never
-     fetched by the pages themselves. -->
 <script th:inline="javascript">
     window.APP_USER_ROLE = /*[[${currentUser != null ? currentUser.role() : null}]]*/null;
     // BOND_V11 #5: lets the Bond SIP multi-select pre-select the signed-in client.

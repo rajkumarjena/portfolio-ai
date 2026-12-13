@@ -1351,3 +1351,128 @@ input.investment-type.sip {
 .mf-report tr[data-amc],
 .mf-report tr[data-scheme] { cursor: pointer; }
 .mf-report tr.row-selected { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+
+/* ------------------------------------------- FIX_INCOME_V1 provident funds ---- */
+/* A caption that separates the Term Deposits, EPF and PPF links inside the
+   Fixed Income navigation tree. */
+.nav-tree-group {
+    display: block;
+    padding: var(--space-2) var(--space-3) 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+/* PPF yearly-limit tracker: a thin bar under the FY figures. */
+.pf-progress {
+    height: 10px;
+    margin-top: var(--space-3);
+    background: var(--color-neutral-soft);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.pf-progress span {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--color-primary);
+    transition: width 0.2s ease;
+}
+
+/* PPF forecast form: the inputs stack inside the narrow returns card. */
+.pf-forecast-form label {
+    display: block;
+    width: auto;
+    margin-bottom: 2px;
+    font-size: var(--fs-small);
+}
+
+.pf-forecast-form input { width: 100%; }
+
+.pf-forecast-form button { margin-top: var(--space-2); }
+
+.pf-forecast-result {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+}
+
+.pf-forecast-result .value { font-size: var(--fs-large); font-weight: 700; }
+
+.pf-forecast-result .data-table { font-size: 11px; }
+
+.pf-forecast-result .data-table th,
+.pf-forecast-result .data-table td { padding: 4px 6px; }
+
+/* FIX_INCOME_V2: EPF member passbook - header strip and the closing rows. */
+.epf-passbook-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-4);
+    margin: var(--space-3) 0;
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+}
+
+.epf-passbook-head > div { min-width: 150px; }
+
+.epf-passbook-head .label {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.epf-passbook-head select { min-width: 140px; }
+
+.epf-passbook .epf-ob-row td { background: var(--color-primary-soft); }
+
+.data-table td.amt.neg { color: var(--color-fail); }
+
+/* The passbook totals stay below the scrolling rows, like the printed report. */
+.epf-passbook-totals {
+    margin-top: var(--space-3);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.epf-passbook-totals .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 150px) minmax(90px, 150px);
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    font-variant-numeric: tabular-nums;
+}
+
+.epf-passbook-totals .row:last-child { border-bottom: 0; }
+
+.epf-passbook-totals .row.head {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    background: var(--color-neutral-soft);
+}
+
+.epf-passbook-totals .row.epf-interest-row { background: var(--color-warn-soft); }
+
+.epf-passbook-totals .row.epf-closing-row {
+    font-weight: 700;
+    border-top: 2px solid var(--color-border);
+}
+
+/* Narrow screens: the label gets its own line above the two amounts. */
+@media (max-width: 700px) {
+    .epf-passbook-totals .row { grid-template-columns: 1fr 1fr; }
+    .epf-passbook-totals .row > span:first-child { grid-column: 1 / -1; }
+    .epf-passbook-totals .row.head { display: none; }
+}

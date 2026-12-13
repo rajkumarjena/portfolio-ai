@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('EPF Account Setup', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>EPF Account - Feed / Sync EPF Data</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="epfAccountForm">
+                <div>
+                    <label>UAN (Universal Account Number)</label>
+                    <input type="text" name="uan" maxlength="12" placeholder="12-digit UAN" required>
+                </div>
+                <div><label>Employer / Establishment</label><input type="text" name="employerName"></div>
+                <div><label>Carried Forward As On</label>
+                    <input type="date" name="openingDate" required></div>
+                <div><label>Employee Balance Carried Forward (&#8377;)</label>
+                    <input type="number" name="openingEmployeeBalance" min="0" step="0.01" value="0" required></div>
+                <div><label>Employer Balance Carried Forward (&#8377;)</label>
+                    <input type="number" name="openingEmployerBalance" min="0" step="0.01" value="0" required></div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+                <button type="submit" class="primary">Save EPF Account</button>
+            </form>
+        </div>
+
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>Carried-forward balances</h3>
+                <p class="hint">Open the EPF passbook and copy the two balances printed on the
+                    <strong>OB Int. Updated upto</strong> line. Both balances include the interest of
+                    the closed financial year.</p>
+                <p class="hint">The employee balance holds the employee share and the VPF. The employer
+                    balance holds the employer share. After this, log every month from the contributions
+                    screen.</p>
+                <div class="nav-buttons">
+                    <a class="btn" href="/pf/epf-contribution.html"><i data-lucide="plus"></i>Log Contributions</a>
+                    <a class="btn" href="/pf/epf-view.html"><i data-lucide="book-open"></i>Passbook</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h2>EPF Interest Rate History</h2>
+    <div class="form-container">
+        <div class="form-left">
+            <form id="epfRateForm">
+                <div><label>Effective Date</label>
+                    <input type="date" name="effectiveDate" required></div>
+                <div><label>Interest Rate (%)</label>
+                    <input type="number" name="interestRate" min="0.01" max="100" step="0.01"
+                           placeholder="For example 8.25" required></div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+                <button type="submit" class="primary">Add / Update Rate</button>
+            </form>
+        </div>
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>How the rate is used</h3>
+                <p class="hint">Enter the rate the government declared and the day it starts, normally
+                    1 April. The rate applies until the next rate starts.</p>
+                <p class="hint">Example: 8.10% from 01/04/2024, then 8.25% from 01/04/2026. The year
+                    2024-2025 and 2025-2026 use 8.10%, and 2026-2027 uses 8.25%.</p>
+                <p class="hint">A financial year without a declared rate uses the latest rate before it,
+                    or 8.25% when none is fed.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="table-scroll">
+        <table class="data-table" id="epfRateTable">
+            <thead>
+            <tr>
+                <th>Effective Date</th>
+                <th class="amt">Interest Rate (%)</th>
+                <th>Notes</th>
+                <th>Action</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+        <a class="btn" href="/pf/ppf-account.html"><i data-lucide="landmark"></i>PPF Account</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/epf.js}"></script>
+</th:block>
+</body>
+</html>

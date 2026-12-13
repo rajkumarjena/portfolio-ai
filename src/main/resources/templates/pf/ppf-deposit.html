@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Deposit into PPF', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>Deposit into PPF</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="ppfDepositForm">
+                <div><label>Deposit Date</label><input type="date" name="depositDate" required></div>
+                <div><label>Deposit Amount (&#8377;)</label>
+                    <input type="number" name="amount" min="1" step="0.01" required></div>
+                <div><label>Deposit Type</label>
+                    <select name="depositType">
+                        <option value="LUMP_SUM">Lump Sum</option>
+                        <option value="MONTHLY">Monthly</option>
+                    </select>
+                </div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+                <button type="submit" class="primary">Add Deposit</button>
+            </form>
+        </div>
+
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>Yearly Limit Tracker</h3>
+                <p class="hint">Financial Year: <strong id="ppfFyLabel">-</strong></p>
+                <div class="total-display-group">
+                    <label>Deposited This Year</label>
+                    <input type="text" id="ppfFyDeposits" readonly>
+                </div>
+                <div class="total-display-group">
+                    <label>Yearly Limit</label>
+                    <input type="text" id="ppfFyLimit" readonly>
+                </div>
+                <div class="total-display-group">
+                    <label>Remaining</label>
+                    <input type="text" id="ppfFyRemaining" readonly>
+                </div>
+                <div class="pf-progress"><span id="ppfFyBar"></span></div>
+            </div>
+        </div>
+    </div>
+
+    <h2>Deposit History</h2>
+    <div class="table-scroll">
+        <table class="data-table" id="ppfDepositTable">
+            <thead>
+            <tr>
+                <th>Date</th>
+                <th>Amount</th>
+                <th>Type</th>
+                <th>Notes</th>
+                <th>Action</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/pf/ppf-account.html"><i data-lucide="settings"></i>PPF Account</a>
+        <a class="btn" href="/pf/ppf-view.html"><i data-lucide="chart-no-axes-column"></i>Returns &amp; Maturity</a>
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/ppf.js}"></script>
+</th:block>
+</body>
+</html>

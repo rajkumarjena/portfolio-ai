@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('PPF Account Setup', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>PPF Account - Setup</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="ppfAccountForm">
+                <div><label>PPF Account Number</label><input type="text" name="accountNumber" required></div>
+                <div><label>Bank Name</label><input type="text" name="bankName" value="State Bank of India" required></div>
+                <div><label>Opening Date</label><input type="date" name="openingDate" required></div>
+                <div><label>Opening Balance (&#8377;)</label>
+                    <input type="number" name="openingBalance" min="0" step="0.01" value="0" required></div>
+                <div><label>Interest Rate (%)</label>
+                    <input type="number" name="interestRate" min="0" step="0.01" value="7.1" required></div>
+                <div><label>Extension (5-year blocks)</label>
+                    <input type="number" name="extensionYears" min="0" step="1" value="0"></div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+                <button type="submit" class="primary">Save PPF Account</button>
+            </form>
+        </div>
+
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>PPF Rules Tracked</h3>
+                <p class="hint">The account is locked for 15 years from the opening date. After maturity it extends in blocks of five years.</p>
+                <p class="hint">The maximum deposit is &#8377;1,50,000 in one financial year (1 April to 31 March).</p>
+                <div class="nav-buttons">
+                    <a class="btn" href="/pf/ppf-deposit.html"><i data-lucide="plus"></i>Deposit into PPF</a>
+                    <a class="btn" href="/pf/ppf-view.html"><i data-lucide="chart-no-axes-column"></i>Returns &amp; Maturity</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+        <a class="btn" href="/pf/epf-account.html"><i data-lucide="badge-indian-rupee"></i>EPF Account</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/ppf.js}"></script>
+</th:block>
+</body>
+</html>
