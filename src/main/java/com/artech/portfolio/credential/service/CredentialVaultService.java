@@ -7,20 +7,33 @@ import com.artech.portfolio.credential.dto.VaultStatusView;
 import java.util.List;
 
 /**
- * CRED_V1 - the vault's business rules. Ownership, encryption and the audit trail
- * live in the implementation; callers only ever see decrypted values after a
- * successful Master Password verification.
+ * CRED_V1 / CRED_V2 - the vault's business rules, one vault per user. Ownership,
+ * encryption and the audit trail live in the implementation; callers only ever
+ * see decrypted values after a successful Master Password verification.
  */
 public interface CredentialVaultService {
 
     /** Initialised? Unlocked? - drives which panel the screen shows. */
     VaultStatusView status();
 
-    /** CRED_V1 "Create Vault": salt -> DEK -> KEK -> wrapped DEK -> one config row. */
+    /**
+     * CRED_V1 "Create Vault" for the signed-in user: salt -> DEK -> KEK ->
+     * wrapped DEK -> that user's one config row.
+     */
     void setup(String masterPassword, String confirmPassword);
 
-    /** CRED_V1 "Unlock Vault": KEK from the stored salt, unwrap the DEK, keep it in memory. */
+    /**
+     * CRED_V1 "Unlock Vault" for the signed-in user: KEK from their stored salt,
+     * unwrap their DEK, keep it in this browser session's memory.
+     */
     void unlock(String masterPassword);
+
+    /**
+     * CRED_V2 "Change Master Password": verify the current one, then wrap the same
+     * DEK under a new salt and the new password. Stored credentials stay readable.
+     */
+    void changeMasterPassword(String currentPassword, String newPassword,
+                              String confirmPassword);
 
     /** Drop the DEK from memory now. */
     void lock();

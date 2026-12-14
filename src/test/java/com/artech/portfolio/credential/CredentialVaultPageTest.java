@@ -48,6 +48,8 @@ class CredentialVaultPageTest {
         assertTrue(html.contains("id=\"vaultLockPanel\""), "Unlock Vault panel");
         assertTrue(html.contains("id=\"vaultMainPanel\""), "credential listing panel");
         assertTrue(html.contains("id=\"vaultVerifyModal\""), "Master Password verification dialog");
+        assertTrue(html.contains("id=\"vaultChangeModal\""), "CRED_V2 change password dialog");
+        assertTrue(html.contains("id=\"vaultChangeBtn\""), "CRED_V2 change password button");
         assertTrue(html.contains("/js/modules/credential-vault.js"), "page script");
         assertFalse(html.contains("${"), "every Thymeleaf expression was resolved");
     }

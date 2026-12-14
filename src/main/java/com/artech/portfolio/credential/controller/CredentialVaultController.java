@@ -3,6 +3,7 @@ package com.artech.portfolio.credential.controller;
 import com.artech.portfolio.credential.dto.CredentialRequest;
 import com.artech.portfolio.credential.dto.CredentialView;
 import com.artech.portfolio.credential.dto.RevealedPasswordView;
+import com.artech.portfolio.credential.dto.VaultChangePasswordRequest;
 import com.artech.portfolio.credential.dto.VaultPasswordRequest;
 import com.artech.portfolio.credential.dto.VaultSetupRequest;
 import com.artech.portfolio.credential.dto.VaultStatusView;
@@ -16,7 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * CRED_V1 - the Credential Vault API.
+ * CRED_V1 / CRED_V2 - the Credential Vault API. Every endpoint acts on the
+ * signed-in user's own vault; no endpoint accepts a PAN from the request body.
  *
  * <p>Three answers mean three different things to the screen: 400 is a wrong
  * password or a missing field, 404 is a credential that is not the signed-in
@@ -50,6 +52,16 @@ public class CredentialVaultController {
     @PostMapping("/unlock")
     public VaultStatusView unlock(@RequestBody VaultPasswordRequest request) {
         vaultService.unlock(request == null ? null : request.masterPassword());
+        return vaultService.status();
+    }
+
+    /** CRED_V2 "Change Master Password" - the stored credentials stay as they are. */
+    @PostMapping("/change-password")
+    public VaultStatusView changePassword(@RequestBody VaultChangePasswordRequest request) {
+        vaultService.changeMasterPassword(
+                request == null ? null : request.currentPassword(),
+                request == null ? null : request.newPassword(),
+                request == null ? null : request.confirmPassword());
         return vaultService.status();
     }
 

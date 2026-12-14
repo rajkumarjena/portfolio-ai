@@ -46,7 +46,21 @@ public final class VaultCrypto {
 
     /** The DEK: 256 random bits, the only key that ever touches a password. */
     public static SecretKey randomDek() {
-        return new SecretKeySpec(randomBytes(VaultConstants.DEK_BYTES), "AES");
+        return new SecretKeySpec(randomDekBytes(), "AES");
+    }
+
+    /**
+     * The same DEK as raw bytes. The vault session holds these bytes and wipes
+     * them when the vault locks; a {@link SecretKeySpec} made from them shares the
+     * same array, so wiping it really removes the key from memory.
+     */
+    public static byte[] randomDekBytes() {
+        return randomBytes(VaultConstants.DEK_BYTES);
+    }
+
+    /** A key over the given bytes - no copy, so wiping the array wipes the key. */
+    public static SecretKey key(byte[] dek) {
+        return new SecretKeySpec(dek, "AES");
     }
 
     /**
@@ -113,14 +127,6 @@ public final class VaultCrypto {
 
     public static byte[] unbase64(String value) {
         return Base64.getDecoder().decode(value);
-    }
-
-    public static String base64(SecretKey key) {
-        return base64(key.getEncoded());
-    }
-
-    public static SecretKey keyFromBase64(String value) {
-        return new SecretKeySpec(unbase64(value), "AES");
     }
 
     /** No secret ever appears in this message. */

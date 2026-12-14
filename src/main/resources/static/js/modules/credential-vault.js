@@ -1,9 +1,11 @@
-// credential-vault.js - CRED_V1 Credential Vault screen.
+// credential-vault.js - CRED_V1 / CRED_V2 Credential Vault screen.
 //
 // One page, three panels: Create Vault, Unlock Vault and the credential listing.
-// The listing only ever holds masked passwords - a real password arrives only
-// from /reveal or /copy, after the Master Password was verified for that single
-// request, and it is wiped from the page again after 30 seconds.
+// Every user has a separate vault (CRED_V2), so the state here always belongs to
+// the signed-in user. The listing only ever holds masked passwords - a real
+// password arrives only from /reveal or /copy, after the Master Password was
+// verified for that single request, and it is wiped from the page again after
+// 30 seconds.
 document.addEventListener('DOMContentLoaded', () => {
     const MASK = '********';
     const REVEAL_MILLIS = 30000;
@@ -53,6 +55,9 @@ document.addEventListener('DOMContentLoaded', () => {
         hideRevealed();
         document.querySelectorAll('.modal-overlay.open')
             .forEach(overlay => overlay.classList.remove('open'));
+        // CRED_V2: no Master Password or credential password stays in a field.
+        document.querySelectorAll('.modal input[type="password"]')
+            .forEach(input => { input.value = ''; });
     }
 
     function showPanel(name) {
@@ -65,8 +70,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const status = await Api.guard(Api.get('/api/vault/status'), 'Could not read the vault state');
         if (!status) return;
 
-        el('vaultIdleHint').textContent = 'Auto-locks after ' + status.idleLockMinutes
-            + ' minutes of inactivity.';
+        el('vaultIdleHint').textContent = 'Locks ' + status.sessionMinutes
+            + ' minutes after you enter the Master Password.';
 
         const state = !status.initialized ? 'setup' : (!status.unlocked ? 'lock' : 'main');
         if (state === currentState) return;
@@ -79,8 +84,8 @@ document.addEventListener('DOMContentLoaded', () => {
             hideBanner();
             loadCredentials();
         } else if (state === 'lock' && wasUnlocked && !quiet) {
-            showBanner('The vault locked itself after ' + status.idleLockMinutes
-                + ' minutes of inactivity. Enter the Master Password to continue.', 'warn');
+            showBanner('The vault locked itself ' + status.sessionMinutes
+                + ' minutes after your last Master Password check. Enter the Master Password to continue.', 'warn');
         }
     }
 
@@ -387,8 +392,38 @@ document.addEventListener('DOMContentLoaded', () => {
         await refreshStatus(true);
     }
 
-    async function lockVault() {
-        const status = await Api.guard(Api.post('/api/vault/lock', {}), 'Could not lock the vault');
+    // ------------------------------------------------- change master password
+    function openChangePassword() {
+        el('vaultChangeForm').reset();
+        openModal('vaultChangeModal');
+        setTimeout(() => el('vaultChangeCurrent').focus(), 50);
+    }
+
+    async function changeMasterPassword(event) {
+        event.preventDefault();
+
+        const current = el('vaultChangeCurrent').value;
+        const next = el('vaultChangeNew').value;
+        const confirm = el('vaultChangeConfirm').value;
+
+        if (next !== confirm) {
+            showBanner('The two new Master Passwords do not match.', 'error');
+            return;
+        }
+
+        const status = await Api.guard(Api.post('/api/vault/change-password', {
+            currentPassword: current,
+            newPassword: next,
+            confirmPassword: confirm
+        }), 'Could not change the Master Password');
+        if (!status) return;
+
+        el('vaultChangeForm').reset();
+        closeModal('vaultChangeModal');
+        showBanner('Master Password changed. Your credentials are unchanged.', 'info');
+    }
+
+    async function lockVault() {        const status = await Api.guard(Api.post('/api/vault/lock', {}), 'Could not lock the vault');
         if (!status) return;
         currentState = null;
         hideBanner();
@@ -403,6 +438,8 @@ document.addEventListener('DOMContentLoaded', () => {
     el('vaultVerifyForm').addEventListener('submit', verifyMasterPassword);
     el('vaultAddBtn').addEventListener('click', () => openForm(null));
     el('vaultLockBtn').addEventListener('click', lockVault);
+    el('vaultChangeBtn').addEventListener('click', openChangePassword);
+    el('vaultChangeForm').addEventListener('submit', changeMasterPassword);
     el('vaultHideNow').addEventListener('click', hideRevealed);
 
     document.querySelectorAll('[data-close]').forEach(button => {
@@ -419,8 +456,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (event.key === 'Escape') closeAllModals();
     });
 
-    // CRED_V1 session management: notice the 10 minute auto-lock even when the
-    // page is simply left open. The poll does not count as activity.
+    // CRED_V2 session management: notice the 5 minute lock even when the page is
+    // simply left open. The poll does not count as activity.
     setInterval(() => refreshStatus(false), STATUS_POLL_MILLIS);
 
     refreshStatus(true);
