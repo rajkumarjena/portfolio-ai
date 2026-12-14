@@ -120,12 +120,12 @@ class VaultCryptoTest {
     }
 
     @Test
-    void base64HelpersRoundTripKeysAndBytes() {
-        SecretKey dek = VaultCrypto.randomDek();
+    void base64HelpersRoundTripBytes() {
+        byte[] dek = VaultCrypto.randomDekBytes();
 
-        SecretKey copy = VaultCrypto.keyFromBase64(VaultCrypto.base64(dek));
-
-        assertArrayEquals(dek.getEncoded(), copy.getEncoded());
+        assertArrayEquals(dek, VaultCrypto.unbase64(VaultCrypto.base64(dek)));
         assertTrue(VaultCrypto.base64(VaultCrypto.randomBytes(12)).length() > 0);
+        // The session key wraps these bytes without copying them, so a wipe removes it.
+        assertArrayEquals(dek, VaultCrypto.key(dek).getEncoded());
     }
 }

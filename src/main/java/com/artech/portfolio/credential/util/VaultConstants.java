@@ -1,9 +1,9 @@
 package com.artech.portfolio.credential.util;
 
 /**
- * CRED_V1 - the numbers the Credential Vault runs on. They are constants, never
- * configuration: a value changed here would make every stored password
- * undecryptable, so the vault is defined by this one class.
+ * CRED_V1 / CRED_V2 - the numbers the Credential Vault runs on. They are
+ * constants, never configuration: a value changed here would make every stored
+ * password undecryptable, so the vault is defined by this one class.
  */
 public final class VaultConstants {
 
@@ -32,16 +32,26 @@ public final class VaultConstants {
     /** A shorter Master Password would weaken the root of trust. */
     public static final int MIN_MASTER_PASSWORD_LENGTH = 8;
 
-    /** CRED_V1 session management: remove the DEK from memory after 10 idle minutes. */
-    public static final int IDLE_LOCK_MINUTES = 10;
+    /** Upper bound, so one request cannot push a huge password through Argon2. */
+    public static final int MAX_MASTER_PASSWORD_LENGTH = 200;
 
-    /** The single vault_config row. */
-    public static final long CONFIG_ID = 1L;
+    /**
+     * CRED_V2: how long an unlocked vault stays usable after the Master Password
+     * was verified. Five minutes is the finance-app norm; it is a hard limit, not
+     * an idle timer, so the key cannot stay in memory through a long session.
+     */
+    public static final int SESSION_MINUTES = 5;
 
-    /** credential_audit.action_type - exactly the actions CRED_V1 lists. */
+    /** credential_audit.action_type - exactly the actions the vault performs. */
     public static final String ACTION_CREATE = "CREATE";
     public static final String ACTION_UPDATE = "UPDATE";
     public static final String ACTION_DELETE = "DELETE";
     public static final String ACTION_VIEW_PASSWORD = "VIEW_PASSWORD";
     public static final String ACTION_COPY_PASSWORD = "COPY_PASSWORD";
+
+    /** CRED_V2: the Master Password of this user's own vault was replaced. */
+    public static final String ACTION_CHANGE_MASTER_PASSWORD = "CHANGE_MASTER_PASSWORD";
+
+    /** CRED_V2: the vault was unlocked (a Master Password verification happened). */
+    public static final String ACTION_UNLOCK = "UNLOCK";
 }

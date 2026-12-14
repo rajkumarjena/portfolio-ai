@@ -24,18 +24,25 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * CRED_V1 - the vault itself.
+ * CRED_V2 - the vault itself, one per user.
+ *
+ * <p>Every method is scoped to the signed-in client's PAN: their own vault_config
+ * row, their own DEK, their own credentials. Two users therefore have two
+ * unrelated Master Passwords and two unrelated DEKs, and one user can never open
+ * another's vault even with the application source code in hand.</p>
  *
  * <p>Two keys, never stored: the KEK (Argon2id of the Master Password and the
  * stored salt) only ever exists for the length of one call, and the DEK lives in
- * {@link VaultSession} while the vault is unlocked. Passwords are encrypted with
- * the DEK and a fresh IV each time, and every action is written to
- * credential_audit - without the password, the Master Password, a key or any
- * decrypted value.</p>
+ * {@link VaultSession} while that browser session keeps the vault unlocked.
+ * Passwords are encrypted with the DEK and a fresh IV each time, and every action
+ * is written to credential_audit - without the password, the Master Password, a
+ * key or any decrypted value.</p>
  */
 @Service
 public class CredentialVaultServiceImpl implements CredentialVaultService {
@@ -65,51 +72,90 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
 
     @Override
     public VaultStatusView status() {
-        return new VaultStatusView(config() != null, session.isUnlocked(),
-                VaultConstants.IDLE_LOCK_MINUTES);
+        String pan = ownerPan();
+        return new VaultStatusView(configOf(pan) != null,
+                session.isUnlocked(sessionKey(pan)),
+                VaultConstants.SESSION_MINUTES);
     }
 
     @Override
     @Transactional
     public void setup(String masterPassword, String confirmPassword) {
-        if (config() != null) {
+        String pan = ownerPan();
+        if (configOf(pan) != null) {
             throw new IllegalArgumentException(
-                    "A vault already exists - unlock it with its Master Password");
+                    "You already have a vault - unlock it with its Master Password");
         }
-        if (masterPassword == null || masterPassword.length() < VaultConstants.MIN_MASTER_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException("The Master Password must be at least "
-                    + VaultConstants.MIN_MASTER_PASSWORD_LENGTH + " characters long");
-        }
-        if (!masterPassword.equals(confirmPassword)) {
-            throw new IllegalArgumentException("The two Master Passwords do not match");
-        }
+        validateNewMasterPassword(masterPassword, confirmPassword);
 
         byte[] salt = VaultCrypto.randomBytes(VaultConstants.SALT_BYTES);
         SecretKey kek = VaultCrypto.deriveKek(masterPassword, salt);
-        SecretKey dek = VaultCrypto.randomDek();
+        byte[] dek = VaultCrypto.randomDekBytes();
 
         // Only the wrapped DEK and the salt reach the database.
-        VaultCrypto.Sealed wrapped = VaultCrypto.encrypt(kek, dek.getEncoded());
+        VaultCrypto.Sealed wrapped = VaultCrypto.encrypt(kek, dek);
 
+        LocalDateTime now = LocalDateTime.now(clock);
         VaultConfig config = new VaultConfig();
-        config.setId(VaultConstants.CONFIG_ID);
+        // The id column of the existing table has no auto-increment; the single
+        // pooled writer connection keeps this read-and-insert pair serialized.
+        config.setId(configRepository.maxId() + 1);
+        config.setOwnerPan(pan);
         config.setSalt(VaultCrypto.base64(salt));
         config.setEncryptedDek(VaultCrypto.base64(wrapped.cipherText()));
         config.setDekIv(VaultCrypto.base64(wrapped.iv()));
-        config.setCreatedAt(LocalDateTime.now(clock));
+        config.setCreatedAt(now);
+        config.setUpdatedAt(now);
         configRepository.save(config);
 
-        session.unlock(dek);
+        session.unlock(sessionKey(pan), dek);
     }
 
     @Override
     public void unlock(String masterPassword) {
-        session.unlock(dekOf(requireConfig(), masterPassword));
+        String pan = ownerPan();
+        session.unlock(sessionKey(pan), dekOf(requireConfig(pan), masterPassword));
+        audit(VaultConstants.ACTION_UNLOCK, null);
     }
 
     @Override
     public void lock() {
-        session.lock();
+        session.lock(sessionKey(ownerPan()));
+    }
+
+    /**
+     * CRED_V2: replace this user's Master Password. The current password has to
+     * unwrap the DEK first, then the SAME DEK is wrapped again under a new salt and
+     * a new KEK - so no credential has to be re-encrypted and nothing is lost.
+     */
+    @Override
+    @Transactional
+    public void changeMasterPassword(String currentPassword, String newPassword,
+                                     String confirmPassword) {
+        String pan = ownerPan();
+        VaultConfig config = requireConfig(pan);
+
+        // A wrong current password fails here, before anything is written.
+        byte[] dek = dekOf(config, currentPassword);
+        validateNewMasterPassword(newPassword, confirmPassword);
+        if (newPassword.equals(currentPassword)) {
+            throw new IllegalArgumentException(
+                    "The new Master Password must be different from the current one");
+        }
+
+        byte[] salt = VaultCrypto.randomBytes(VaultConstants.SALT_BYTES);
+        SecretKey kek = VaultCrypto.deriveKek(newPassword, salt);
+        VaultCrypto.Sealed wrapped = VaultCrypto.encrypt(kek, dek);
+
+        config.setSalt(VaultCrypto.base64(salt));
+        config.setEncryptedDek(VaultCrypto.base64(wrapped.cipherText()));
+        config.setDekIv(VaultCrypto.base64(wrapped.iv()));
+        config.setUpdatedAt(LocalDateTime.now(clock));
+        configRepository.save(config);
+
+        // The DEK is unchanged, so this session stays unlocked.
+        session.unlock(sessionKey(pan), dek);
+        audit(VaultConstants.ACTION_CHANGE_MASTER_PASSWORD, null);
     }
 
     @Override
@@ -138,9 +184,10 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
     @Override
     @Transactional
     public CredentialView create(CredentialRequest request) {
-        SecretKey dek = session.requireDek();
+        String pan = ownerPan();
+        SecretKey dek = session.requireDek(sessionKey(pan));
         Credential credential = new Credential();
-        credential.setOwnerPan(ownerPan());
+        credential.setOwnerPan(pan);
         apply(credential, request);
         if (request.password() == null || request.password().isEmpty()) {
             throw new IllegalArgumentException("Password is required");
@@ -160,7 +207,7 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
     @Transactional
     public CredentialView update(Long id, CredentialRequest request) {
         Credential credential = require(id);
-        SecretKey dek = session.requireDek();
+        SecretKey dek = session.requireDek(sessionKey(ownerPan()));
         apply(credential, request);
         // An empty password keeps the stored ciphertext: the edit screen never
         // reveals a password, so it cannot resend it either.
@@ -196,38 +243,65 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
 
     /**
      * CRED_V1 Reveal/Copy: verify the Master Password again for THIS request,
-     * unwrap the DEK with it, decrypt one password. The DEK obtained here is not
-     * kept, so revealing never extends the session.
+     * unwrap this user's DEK with it, decrypt one password. The DEK obtained here
+     * is not kept, so revealing never extends the session.
      */
     private String decryptPassword(Long id, String masterPassword, String action) {
+        String pan = ownerPan();
         Credential credential = require(id);
-        SecretKey dek = dekOf(requireConfig(), masterPassword);
+        byte[] dek = dekOf(requireConfig(pan), masterPassword);
         try {
-            byte[] plain = VaultCrypto.decrypt(dek,
+            byte[] plain = VaultCrypto.decrypt(VaultCrypto.key(dek),
                     VaultCrypto.unbase64(credential.getPasswordIv()),
                     VaultCrypto.unbase64(credential.getEncryptedPassword()));
-            audit(action, id);
-            return new String(plain, StandardCharsets.UTF_8);
+            try {
+                audit(action, id);
+                return new String(plain, StandardCharsets.UTF_8);
+            } finally {
+                // The copy of the plaintext never outlives this method.
+                Arrays.fill(plain, (byte) 0);
+            }
         } catch (VaultCrypto.VaultCryptoException e) {
             // Tampered row or a DEK that does not belong to it - never guess.
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This credential cannot be decrypted with the current key");
+        } finally {
+            // This unwrapped key was needed for one call only.
+            Arrays.fill(dek, (byte) 0);
         }
     }
 
-    /** KEK from the stored salt -> unwrap the DEK. A wrong password fails the GCM tag. */
-    private SecretKey dekOf(VaultConfig config, String masterPassword) {
+    /**
+     * KEK from the stored salt -> unwrap the DEK. A wrong password fails the GCM
+     * tag. The KEK is wiped inside {@link VaultCrypto#deriveKek}; the returned DEK
+     * bytes belong to the caller, which wipes them when it is done.
+     */
+    private byte[] dekOf(VaultConfig config, String masterPassword) {
         if (masterPassword == null || masterPassword.isEmpty()) {
             throw new IllegalArgumentException("Master Password is required");
         }
         SecretKey kek = VaultCrypto.deriveKek(masterPassword, VaultCrypto.unbase64(config.getSalt()));
         try {
-            byte[] dek = VaultCrypto.decrypt(kek,
+            return VaultCrypto.decrypt(kek,
                     VaultCrypto.unbase64(config.getDekIv()),
                     VaultCrypto.unbase64(config.getEncryptedDek()));
-            return VaultCrypto.keyFromBase64(VaultCrypto.base64(dek));
         } catch (VaultCrypto.VaultCryptoException e) {
             throw new IllegalArgumentException(WRONG_MASTER);
+        }
+    }
+
+    private void validateNewMasterPassword(String masterPassword, String confirmPassword) {
+        if (masterPassword == null
+                || masterPassword.length() < VaultConstants.MIN_MASTER_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException("The Master Password must be at least "
+                    + VaultConstants.MIN_MASTER_PASSWORD_LENGTH + " characters long");
+        }
+        if (masterPassword.length() > VaultConstants.MAX_MASTER_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException("The Master Password is longer than "
+                    + VaultConstants.MAX_MASTER_PASSWORD_LENGTH + " characters");
+        }
+        if (!masterPassword.equals(confirmPassword)) {
+            throw new IllegalArgumentException("The two Master Passwords do not match");
         }
     }
 
@@ -276,19 +350,38 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
         return rows.get(0);
     }
 
+    /** The canonical PAN of the signed-in client (the client row, not the input). */
     private String ownerPan() {
         return currentUserService.requireClient().getPan();
     }
 
-    private VaultConfig config() {
-        List<VaultConfig> rows = configRepository.findAll();
-        return rows.isEmpty() ? null : rows.get(0);
+    private String sessionKey(String pan) {
+        return session.keyFor(pan);
     }
 
-    private VaultConfig requireConfig() {
-        VaultConfig config = config();
+    /**
+     * This user's vault row. An exact PAN match comes first; the case-insensitive
+     * pass only rescues a row written before CRED_V2, so a user is never locked out
+     * of a vault that is in fact theirs.
+     */
+    private VaultConfig configOf(String pan) {
+        List<VaultConfig> rows = configRepository.findByOwnerPan(pan);
+        if (!rows.isEmpty()) {
+            return rows.get(0);
+        }
+        String wanted = pan.toUpperCase(Locale.ROOT);
+        return configRepository.findAll().stream()
+                .filter(row -> row.getOwnerPan() != null
+                        && row.getOwnerPan().toUpperCase(Locale.ROOT).equals(wanted))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private VaultConfig requireConfig(String pan) {
+        VaultConfig config = configOf(pan);
         if (config == null) {
-            throw new IllegalArgumentException("No vault exists yet - create one first");
+            throw new IllegalArgumentException(
+                    "You have no vault yet - create one with a Master Password first");
         }
         return config;
     }

@@ -1,6 +1,5 @@
 package com.artech.portfolio.auth.security;
 
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -24,11 +23,14 @@ public class SecurityConfig {
 
     private final LoginSuccessHandler loginSuccessHandler;
     private final LoginFailureHandler loginFailureHandler;
+    private final VaultLogoutHandler vaultLogoutHandler;
 
     public SecurityConfig(LoginSuccessHandler loginSuccessHandler,
-                          LoginFailureHandler loginFailureHandler) {
+                          LoginFailureHandler loginFailureHandler,
+                          VaultLogoutHandler vaultLogoutHandler) {
         this.loginSuccessHandler = loginSuccessHandler;
         this.loginFailureHandler = loginFailureHandler;
+        this.vaultLogoutHandler = vaultLogoutHandler;
     }
 
     @Bean
@@ -68,6 +70,8 @@ public class SecurityConfig {
                 .permitAll())
             .logout(logout -> logout
                 .logoutUrl("/logout")
+                // CRED_V2: sign-out also wipes this session's Credential Vault key.
+                .addLogoutHandler(vaultLogoutHandler)
                 .logoutSuccessUrl("/login.html?logout=1")
                 .permitAll())
             .exceptionHandling(ex -> ex

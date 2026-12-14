@@ -2,6 +2,7 @@ package com.artech.portfolio.auth.security;
 
 import com.artech.portfolio.client.entity.Client;
 import com.artech.portfolio.client.repository.ClientRepository;
+import com.artech.portfolio.credential.service.VaultSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -17,19 +18,29 @@ import java.util.List;
  * On a successful login: clear the brute-force counters and honour the ?next=
  * deep link captured by the entry point (so "first page of the application"
  * still lands the user where they originally asked to go, defaulting to index).
+ *
+ * <p>CRED_V2: every login also starts a new vault session. The previous vault
+ * token is dropped (its key wiped) and a fresh one is issued, so a logout / login
+ * in the same browser - even when the browser keeps the same cookie session -
+ * always asks for the Master Password again.</p>
  */
 @Component
 public class LoginSuccessHandler implements AuthenticationSuccessHandler {
 
     private final ClientRepository clientRepository;
+    private final VaultSession vaultSession;
 
-    public LoginSuccessHandler(ClientRepository clientRepository) {
+    public LoginSuccessHandler(ClientRepository clientRepository, VaultSession vaultSession) {
         this.clientRepository = clientRepository;
+        this.vaultSession = vaultSession;
     }
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException {
+        // A new login never inherits an unlocked vault.
+        vaultSession.startNewLogin(request);
+
         String pan = authentication.getName();
         List<Client> clients = clientRepository.findByPan(pan);
         if (!clients.isEmpty()) {
