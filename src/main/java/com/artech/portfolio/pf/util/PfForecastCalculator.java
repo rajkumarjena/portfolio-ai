@@ -6,10 +6,17 @@ import com.artech.portfolio.pf.dto.PfForecastRequest;
 import java.time.LocalDate;
 
 /**
- * FIX_INCOME_V3 #8: grows the current corpus month by month until the chosen
- * future date. Each month credits interest at the future rate divided by 12 on
- * the month's opening balance, and the future monthly investment is added at
- * the month end, so it earns interest from the next month.
+ * FIX_INCOME_V3 #8: grows the corpus month by month until the chosen future
+ * date.
+ *
+ * <p>The start balance is the closing balance of the current financial year as
+ * the report already shows it, so that year's interest on the existing corpus is
+ * already inside it. The current month's contribution is also already logged, so
+ * the first future contribution falls on the 1st of the next month. For the rest
+ * of the current financial year only those new contributions earn interest;
+ * from the next financial year on, the whole carried balance earns interest at
+ * the future rate divided by 12. A contribution added in a month earns interest
+ * from the next month, the same rule the EPF and PPF reports use.</p>
  */
 public final class PfForecastCalculator {
 
@@ -50,9 +57,18 @@ public final class PfForecastCalculator {
         double totalInterest = 0;
         int months = 0;
 
-        LocalDate month = today.withDayOfMonth(1);
+        // This month's contribution is already logged, so the forecast adds
+        // money from the 1st of the next month.
+        LocalDate currentYearStart = PfFinancialYear.start(today);
+        LocalDate month = today.withDayOfMonth(1).plusMonths(1);
+        LocalDate lastMonth = request.getTargetDate().withDayOfMonth(1);
 
-        while (!month.isAfter(request.getTargetDate()) && months < MAX_MONTHS) {
+        // Money the forecast itself puts into the current financial year. Only
+        // this money earns interest there, because the rest of that year's
+        // interest is already in the start balance.
+        double newMoneyThisYear = 0;
+
+        while (!month.isAfter(lastMonth) && months < MAX_MONTHS) {
             LocalDate yearStart = PfFinancialYear.start(month);
             PfForecast.Row row = null;
             for (PfForecast.Row existing : forecast.getRows()) {
@@ -61,8 +77,7 @@ public final class PfForecastCalculator {
                     break;
                 }
             }
-            boolean newYear = row == null;
-            if (newYear) {
+            if (row == null) {
                 row = new PfForecast.Row();
                 row.setFinancialYear(PfFinancialYear.longLabel(yearStart));
                 row.setOpeningBalance(round2(balance));
@@ -70,10 +85,19 @@ public final class PfForecastCalculator {
                 forecast.getRows().add(row);
             }
 
-            double interest = round2(balance * monthRate);
-            balance = round2(balance + interest + request.getMonthlyInvestment());
+            boolean currentYear = yearStart.equals(currentYearStart);
+            double interest = round2((currentYear ? newMoneyThisYear : balance) * monthRate);
+            balance = round2(balance + interest);
             totalInterest = round2(totalInterest + interest);
+
+            // The monthly investment comes in on the 1st and earns from the
+            // next month, so it is added after this month's interest.
+            balance = round2(balance + request.getMonthlyInvestment());
             totalInvestments = round2(totalInvestments + request.getMonthlyInvestment());
+            if (currentYear) {
+                newMoneyThisYear = round2(newMoneyThisYear + request.getMonthlyInvestment());
+            }
+
             row.setInterest(round2(row.getInterest() + interest));
             row.setInvestments(round2(row.getInvestments() + request.getMonthlyInvestment()));
             row.setClosingBalance(round2(balance));
