@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Setup APY Account', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>Atal Pension Yojana (APY) - Setup</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="apyAccountForm">
+                <h3>Subscriber details (from the APY statement)</h3>
+                <div><label>PRAN</label>
+                    <input type="text" name="pran" maxlength="20" placeholder="For example 500026482377" required></div>
+                <div><label>Registration Date</label>
+                    <input type="date" name="registrationDate"></div>
+                <div><label>Date of Birth</label>
+                    <input type="date" name="dateOfBirth"></div>
+                <div><label>IRA Status</label>
+                    <input type="text" name="iraStatus" maxlength="40" placeholder="IRA compliant"></div>
+                <div><label>Nominee Name</label>
+                    <input type="text" name="nomineeName" maxlength="80"></div>
+                <div><label>Nominee Percentage (%)</label>
+                    <input type="number" name="nomineePercentage" min="0" max="100" step="0.01" value="100"></div>
+                <div><label>Mobile Number</label>
+                    <input type="text" name="mobile" maxlength="20"></div>
+                <div><label>Email ID</label>
+                    <input type="email" name="email" maxlength="120"></div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+
+                <h3>APY-SP bank details</h3>
+                <div><label>Client Bank Account (optional)</label>
+                    <select name="bankAccountId" id="apyBankSelect">
+                        <option value="">Not linked - type the bank details below</option>
+                    </select>
+                    <p class="hint">Pick the client bank account that holds the APY. The bank name and
+                        the saving bank account number are copied when they are left empty.</p>
+                </div>
+                <div><label>Saving Bank A/C No</label>
+                    <input type="text" name="savingBankAccountNumber" maxlength="30"></div>
+                <div><label>APY-SP Bank Name</label>
+                    <input type="text" name="apyBankName" maxlength="120" placeholder="IDBI BANK LTD"></div>
+                <div><label>APY-SP Bank Reg. no / Account</label>
+                    <input type="text" name="apyBankAccountNumber" maxlength="40" placeholder="7001945"></div>
+                <div><label>APY-SP Bank Branch Name</label>
+                    <input type="text" name="apyBankBranch" maxlength="160"></div>
+                <div><label>APY-SP Bank Branch Address</label>
+                    <input type="text" name="apyBankBranchAddress" maxlength="240"></div>
+                <div><label>APY-SP Bank Branch Reg No</label>
+                    <input type="text" name="apySpRegNo" maxlength="40" placeholder="NPS205627G"></div>
+
+                <h3>Contribution plan</h3>
+                <div><label>Contribution Amount (&#8377;) per period</label>
+                    <input type="number" name="contributionAmount" min="1" step="0.01" required></div>
+                <div><label>Contribution Periodicity</label>
+                    <select name="periodicity">
+                        <option value="HALF_YEARLY">Half Yearly</option>
+                        <option value="MONTHLY">Monthly</option>
+                        <option value="YEARLY">Yearly</option>
+                    </select>
+                </div>
+                <div><label>Contribution Start Date</label>
+                    <input type="date" name="contributionStartDate" required>
+                    <p class="hint">The date of the first contribution. Later contributions repeat on the
+                        same day every period.</p>
+                </div>
+                <div><label>Interest Rate (%)</label>
+                    <input type="number" name="interestRate" min="0" max="100" step="0.01" value="8" required>
+                    <p class="hint">Used to value the contributions as of today, compounded yearly.</p>
+                </div>
+                <div><label>Pension Amount Selected (&#8377; per month)</label>
+                    <input type="number" name="pensionAmount" min="0" step="1" value="5000"></div>
+                <button type="submit" class="primary">Save APY Account</button>
+            </form>
+        </div>
+
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>As of today</h3>
+                <div class="total-display-group">
+                    <label>Contributions Made</label>
+                    <input type="text" id="apyTotalCount" readonly value="0">
+                </div>
+                <div class="total-display-group">
+                    <label>Total Contribution (&#8377;)</label>
+                    <input type="text" id="apyTotalContribution" readonly value="0">
+                </div>
+                <div class="total-display-group">
+                    <label>Total Amount as of Today (&#8377;)</label>
+                    <input type="text" id="apyCurrentValue" readonly value="0">
+                </div>
+                <div class="total-display-group">
+                    <label>Gain (&#8377;)</label>
+                    <input type="text" id="apyGain" readonly value="0">
+                </div>
+                <p class="hint" id="apyAsOn"></p>
+                <p class="hint">The total contribution counts the due dates from the start date to today.
+                    Each contribution grows at the fed interest % from its own date.</p>
+                <p class="hint">APY-SP details: copy the PRAN, registration date, nominee, APY-SP bank
+                    name, branch and the Pension Amount Selected from the APY statement header.</p>
+                <div class="nav-buttons">
+                    <a class="btn" href="/pf/apy-view.html"><i data-lucide="chart-no-axes-column"></i>APY Report</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+        <a class="btn" href="/pf/ppf-account.html"><i data-lucide="landmark"></i>PPF Account</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/apy.js}"></script>
+</th:block>
+</body>
+</html>

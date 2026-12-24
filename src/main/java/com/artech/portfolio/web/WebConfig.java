@@ -63,6 +63,13 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addViewController("/pf/ppf-deposit.html").setViewName("pf/ppf-deposit");
         registry.addViewController("/pf/ppf-view.html").setViewName("pf/ppf-view");
 
+        // APY-NPS.md: Atal Pension Yojana and National Pension System, under Fixed Income.
+        registry.addViewController("/pf/apy-account.html").setViewName("pf/apy-account");
+        registry.addViewController("/pf/apy-view.html").setViewName("pf/apy-view");
+        registry.addViewController("/pf/nps-account.html").setViewName("pf/nps-account");
+        registry.addViewController("/pf/nps-valuation.html").setViewName("pf/nps-valuation");
+        registry.addViewController("/pf/nps-view.html").setViewName("pf/nps-view");
+
         registry.addViewController("/mutualfunds/mf-sip-form.html").setViewName("mutualfunds/mf-sip-form");
         registry.addViewController("/mutualfunds/mf-view.html").setViewName("mutualfunds/mf-view");
         registry.addViewController("/mutualfunds/mf-portfolio.html").setViewName("mutualfunds/mf-portfolio");

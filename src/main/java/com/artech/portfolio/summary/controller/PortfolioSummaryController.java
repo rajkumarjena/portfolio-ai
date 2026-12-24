@@ -1,8 +1,10 @@
 package com.artech.portfolio.summary.controller;
 
 import com.artech.portfolio.summary.dto.BondWidgetView;
+import com.artech.portfolio.summary.dto.FixedIncomeWidgetView;
 import com.artech.portfolio.summary.dto.MfWidgetView;
 import com.artech.portfolio.summary.dto.MonthlyPlannerWidgetView;
+import com.artech.portfolio.summary.service.FixedIncomeSummaryService;
 import com.artech.portfolio.summary.service.MonthlyPlannerSummaryService;
 import com.artech.portfolio.summary.service.PortfolioSummaryService;
 import org.springframework.http.ResponseEntity;
@@ -26,11 +28,14 @@ public class PortfolioSummaryController {
 
     private final PortfolioSummaryService portfolioSummaryService;
     private final MonthlyPlannerSummaryService monthlyPlannerSummaryService;
+    private final FixedIncomeSummaryService fixedIncomeSummaryService;
 
     public PortfolioSummaryController(PortfolioSummaryService portfolioSummaryService,
-                                      MonthlyPlannerSummaryService monthlyPlannerSummaryService) {
+                                      MonthlyPlannerSummaryService monthlyPlannerSummaryService,
+                                      FixedIncomeSummaryService fixedIncomeSummaryService) {
         this.portfolioSummaryService = portfolioSummaryService;
         this.monthlyPlannerSummaryService = monthlyPlannerSummaryService;
+        this.fixedIncomeSummaryService = fixedIncomeSummaryService;
     }
 
     /** The Bonds widget: rows + Self/Family figures, fully computed server-side (#6). */
@@ -47,6 +52,15 @@ public class PortfolioSummaryController {
     @GetMapping("/mutual-funds")
     public MfWidgetView mutualFunds() {
         return portfolioSummaryService.getMfWidget();
+    }
+
+    /**
+     * WIDGET_V1: the Fixed Income widget - Term Deposit, PPF, EPF, APY and NPS
+     * totals as of today, Invested and Market Value for Self and Family.
+     */
+    @GetMapping("/fixed-income")
+    public FixedIncomeWidgetView fixedIncome() {
+        return fixedIncomeSummaryService.getFixedIncomeWidget();
     }
 
     /**

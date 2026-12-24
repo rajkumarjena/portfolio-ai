@@ -109,6 +109,46 @@
     }
   }
 
+  // --------------------------------------------- WIDGET_V1 Fixed Income --
+  // One row per holding - Term Deposit, PPF, EPF, APY, NPS - with Invested
+  // and Market Value for Self and Family. The server already dropped the
+  // holdings with zero investment and zero value and computed every figure.
+  function fixedIncomeBody() {
+    return document.querySelector('#fixedIncomeWidgetTable tbody');
+  }
+
+  function renderFixedIncome(summary) {
+    const body = fixedIncomeBody();
+    if (!body) return;
+    const rows = summary.rows || [];
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="5" class="muted">No fixed income investments</td></tr>';
+    } else {
+      body.innerHTML = rows.map(row => `
+        <tr>
+          <td class="left"><span class="widget-label">${esc(row.label)}</span></td>
+          <td class="amt">${money(row.selfInvestment)}</td>
+          <td class="amt">${money(row.selfMarketValue)}</td>
+          <td class="amt family">${money(row.familyInvestment)}</td>
+          <td class="amt family">${money(row.familyMarketValue)}</td>
+        </tr>`).join('');
+    }
+
+    const foot = document.getElementById('fixedIncomeWidgetFoot');
+    if (foot) {
+      foot.textContent = 'As on ' + fmtDate(summary.asOf)
+        + ' · Family = you + your family members';
+    }
+    if (window.App && window.App.renderIcons) window.App.renderIcons();
+  }
+
+  function renderFixedIncomeMessage(message) {
+    const body = fixedIncomeBody();
+    if (body) {
+      body.innerHTML = `<tr><td colspan="5" class="muted">${esc(message)}</td></tr>`;
+    }
+  }
+
   // ------------------------------------------------- MP_V4 Monthly Planner --
   // #4/#5: four figures per row (Self current / next, Family current / next).
   // #6: the server has already merged every Miscellaneous row into one, and
@@ -232,6 +272,16 @@
         return;
       }
       render(summary);
+    });
+
+  Api.guard(Api.get('/api/portfolio/summary/fixed-income'),
+            'Could not load the Fixed Income widget')
+    .then(function (summary) {
+      if (!summary) {
+        renderFixedIncomeMessage('Summary unavailable');
+        return;
+      }
+      renderFixedIncome(summary);
     });
 
   Api.guard(Api.get('/api/portfolio/summary/mutual-funds'),
