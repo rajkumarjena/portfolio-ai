@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('APY Returns and Report', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>Atal Pension Yojana (APY) - Returns &amp; Report</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="cards" id="apyCards"></div>
+
+    <h2>APY Statement Summary</h2>
+    <div class="pf-report-head">
+        <div><span class="label">PRAN</span><strong id="apyPran">-</strong></div>
+        <div><span class="label">Subscriber</span><strong id="apySubscriber">-</strong></div>
+        <div><span class="label">Registration</span><strong id="apyRegistration">-</strong></div>
+        <div><span class="label">Periodicity</span><strong id="apyPeriodicity">-</strong></div>
+        <div><span class="label">Contribution</span><strong id="apyContribution">-</strong></div>
+        <div><span class="label">Pension Selected</span><strong id="apyPension">-</strong></div>
+        <div><span class="label">APY-SP Bank</span><strong id="apyBank">-</strong></div>
+        <div>
+            <label for="apyFinancialYear">Financial Year</label>
+            <select id="apyFinancialYear"></select>
+        </div>
+    </div>
+
+    <h2>Year-wise Contribution and Value</h2>
+    <div class="table-scroll pf-table-scroll">
+        <table class="data-table pf-report" id="apyYearTable">
+            <thead>
+            <tr>
+                <th>Financial Year</th>
+                <th class="amt">Opening Value</th>
+                <th class="amt">Contributions</th>
+                <th class="amt">Growth</th>
+                <th class="amt">Closing Value</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <div class="pf-report-totals" id="apyYearTotals"></div>
+    <p class="hint" id="apyRateNote"></p>
+
+    <h2>Compare Any Date Range</h2>
+    <div class="form-container">
+        <div class="form-left">
+            <form id="apyRangeForm">
+                <div><label>From Date</label>
+                    <input type="date" name="from" required></div>
+                <div><label>To Date</label>
+                    <input type="date" name="to" required></div>
+                <button type="submit" class="primary">Show Range</button>
+            </form>
+        </div>
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>Range Result</h3>
+                <div class="total-display-group">
+                    <label>Contributions in Range</label>
+                    <input type="text" id="apyRangeContributions" readonly value="0">
+                </div>
+                <div class="total-display-group">
+                    <label>Opening Value</label>
+                    <input type="text" id="apyRangeOpening" readonly value="0">
+                </div>
+                <div class="total-display-group">
+                    <label>Growth in Range</label>
+                    <input type="text" id="apyRangeGrowth" readonly value="0">
+                </div>
+                <div class="total-display-group">
+                    <label>Closing Value</label>
+                    <input type="text" id="apyRangeClosing" readonly value="0">
+                </div>
+                <p class="hint" id="apyRangeNote">Pick two dates to see how much you contributed and how
+                    much value grew between them.</p>
+            </div>
+        </div>
+    </div>
+
+    <h2>Contribution Schedule</h2>
+    <p class="hint" id="apyScheduleNote"></p>
+    <div class="table-scroll pf-table-scroll">
+        <table class="data-table" id="apyScheduleTable">
+            <thead>
+            <tr>
+                <th>Due Date</th>
+                <th class="amt">Contribution</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/pf/apy-account.html"><i data-lucide="settings"></i>APY Account</a>
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/apy.js}"></script>
+</th:block>
+</body>
+</html>

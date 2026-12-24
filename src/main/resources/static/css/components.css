@@ -578,24 +578,25 @@ tr.tone-grey   { background: var(--color-neutral-soft) !important; color: var(--
 /* BONDBP_V6 #2/#7: the widget strip sits on top of the dashboard, cards
    arranged left to right; the next widgets (FD, Shares, Mutual Funds, ...)
    are appended as sibling .widget-card elements inside .widget-panel. */
+/* WIDGET_V1: a responsive grid - Monthly Planner on top, then Bonds,
+   Mutual Funds and Fixed Income in that order. */
 .widget-panel {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
+    align-items: start;
     margin-bottom: var(--space-5);
 }
 
-/* MP_V4 #2: the Monthly Planner is first in the DOM for small screens and is
-   ordered into the middle of the strip on a wide screen. */
-.widget-card-bonds { order: 1; }
-.widget-card-planner { order: 2; }
+.widget-card-planner { order: 1; }
+.widget-card-bonds { order: 2; }
 .widget-card-mf { order: 3; }
+.widget-card-fixed { order: 4; }
 
 .widget-card {
-    flex: 1 1 380px;
-    min-width: 320px;
-    max-width: 560px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     background: var(--color-surface);
@@ -727,9 +728,32 @@ tr.tone-grey   { background: var(--color-neutral-soft) !important; color: var(--
    being clipped by the card. */
 .widget-scroll { overflow-x: auto; }
 
+/* Phones: the 5-column tables shrink their type so every figure is visible
+   without sideways scrolling. */
 @media (max-width: 700px) {
-    .widget-card-wide .widget-table th { padding: 4px 6px; }
-    .widget-card-wide .widget-table td { padding: 6px 6px; }
+    .widget-head { gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+    .widget-icon { width: 26px; height: 26px; }
+    .widget-icon svg { width: 14px; height: 14px; }
+    .widget-titles h2 { font-size: 14px; }
+    .widget-sub { font-size: 9px; }
+    .widget-card-fixed .widget-table,
+    .widget-card-mf .widget-table { font-size: 11px; }
+    .widget-card-fixed .widget-table th,
+    .widget-card-mf .widget-table th { padding: 4px 4px; font-size: 9px; }
+    .widget-card-fixed .widget-table td,
+    .widget-card-mf .widget-table td { padding: 5px 4px; }
+    .widget-card-fixed .widget-table td.amt,
+    .widget-card-mf .widget-table td.amt { font-size: 11px; }
+    .widget-card-fixed .widget-label,
+    .widget-card-mf .widget-label { white-space: normal; font-size: 11px; }
+    .widget-card-fixed .widget-range,
+    .widget-card-mf .widget-range { font-size: 9px; }
+    .widget-card-fixed .widget-foot,
+    .widget-card-mf .widget-foot { padding: 4px 6px; font-size: 9px; }
+    .widget-card-planner .widget-table { font-size: 12px; }
+    .widget-card-planner .widget-table th { padding: 5px 5px; font-size: 9px; }
+    .widget-card-planner .widget-table td { padding: 6px 5px; }
+    .widget-card-planner .widget-foot { padding: 4px 6px; font-size: 9px; }
 }
 
 .widget-foot {
@@ -754,14 +778,30 @@ tr.tone-grey   { background: var(--color-neutral-soft) !important; color: var(--
    Mobile keeps the original full-width card (a 1/4 tile is illegible on a
    phone) and skips the zoom, which would overflow the viewport. */
 @media (min-width: 701px) {
+    .widget-panel {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        justify-items: center;
+    }
+
     .widget-card {
-        flex: 0 1 calc(25% - 12px);  /* (100% - 3 * gap) / 4 -> 4 per row */
-        min-width: 195px;            /* table needs ~190px: captions AND figures fit */
-        max-width: 195px;            /* BONDBP_V12: another 25% off the 260px tile */
         position: relative;
         z-index: 1;
         transform-origin: top left;  /* refined per tile in app.js */
         transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+    }
+
+    /* The Monthly Planner takes the whole top row and stays at full size. */
+    .widget-card-planner {
+        grid-column: 1 / -1;
+        max-width: 780px;
+    }
+
+    /* Bonds, Mutual Funds and Fixed Income share one compact, aligned size.
+       Fixed Income is 30% narrower than the old 400px card. */
+    .widget-card-bonds,
+    .widget-card-mf,
+    .widget-card-fixed {
+        max-width: 280px;
     }
 
     .widget-card:hover,
@@ -771,27 +811,16 @@ tr.tone-grey   { background: var(--color-neutral-soft) !important; color: var(--
         box-shadow: 0 14px 34px rgba(20, 32, 48, 0.22);
     }
 
+    /* The planner is already full size, so it does not zoom. */
+    .widget-card-planner:hover,
+    .widget-card-planner:focus-within {
+        transform: none;
+        box-shadow: var(--shadow);
+    }
+
     .widget-card:focus-visible {
         outline: 2px solid var(--color-primary);
         outline-offset: 2px;
-    }
-
-    /* MFR_V11 #4: the Mutual Funds tile keeps this chrome but carries four
-       figure columns (Self and Family, each Investment + Market Value), so it
-       takes a wider slot than the Bonds tile and its caption wraps instead of
-       being cut off. */
-    .widget-card-wide {
-        flex: 0 1 calc(45% - 12px);
-        min-width: 360px;
-        max-width: 400px;
-    }
-
-    /* MP_V4 #2: a narrower wide card so Bonds + Monthly Planner + Mutual Funds
-       fit on one centered row at desktop width. */
-    .widget-card-planner {
-        flex: 0 1 calc(30% - 12px);
-        min-width: 300px;
-        max-width: 400px;
     }
 
     .widget-card-wide .widget-label { white-space: normal; overflow: visible; text-overflow: clip; }
@@ -818,15 +847,26 @@ tr.tone-grey   { background: var(--color-neutral-soft) !important; color: var(--
     .widget-table tr.widget-total td,
     .widget-table tr.widget-net td { font-size: 7.5px; }
     .widget-foot { padding: 2px var(--space-2); font-size: 7px; }
+
+    /* The planner is readable at full size, so it uses normal type. */
+    .widget-card-planner .widget-head { padding: var(--space-2) var(--space-3); }
+    .widget-card-planner .widget-icon { width: 26px; height: 26px; }
+    .widget-card-planner .widget-icon svg { width: 14px; height: 14px; }
+    .widget-card-planner .widget-titles h2 { font-size: 14px; }
+    .widget-card-planner .widget-sub { font-size: 10px; }
+    .widget-card-planner .widget-table { font-size: 12px; }
+    .widget-card-planner .widget-table th { padding: 6px 8px; font-size: 10px; }
+    .widget-card-planner .widget-table td { padding: 6px 8px; }
+    .widget-card-planner .widget-label { font-size: 12px; white-space: normal; }
+    .widget-card-planner .widget-table td.amt { font-size: 12px; }
+    .widget-card-planner .widget-table tr.widget-section td { padding: 4px 8px; font-size: 10px; }
+    .widget-card-planner .widget-table tr.widget-total td,
+    .widget-card-planner .widget-table tr.widget-net td { font-size: 12px; }
+    .widget-card-planner .widget-foot { padding: 6px 8px; font-size: 10px; }
 }
 
-/* MP_V4 #2: on a laptop/mobile-width screen the Monthly Planner card comes
-   first, so the client sees the current and next month before the investment
-   widgets. The wide row above it is centered. */
-@media (max-width: 1280px) {
-    .widget-card-planner { order: 0; }
-    .widget-card-bonds { order: 1; }
-    .widget-card-mf { order: 2; }
+@media (min-width: 1101px) {
+    .widget-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1562,4 +1602,44 @@ input.investment-type.sip {
         font-weight: 400;
         color: var(--color-text-muted);
     }
+}
+
+/* APY-NPS.md: APY and NPS entry screens under Fixed Income. */
+.pf-scheme-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px auto;
+    gap: var(--space-2);
+    align-items: center;
+    margin-bottom: var(--space-2);
+}
+
+.pf-scheme-row input { min-width: 0; width: 100%; }
+
+#npsValSchemeTable input {
+    width: 150px;
+    min-width: 100px;
+    text-align: right;
+}
+
+/* The valuation scheme table sits inside the full-width form, so it scrolls
+   sideways on a narrow screen instead of squeezing the inputs. */
+@media (max-width: 900px) {
+    .pf-table-scroll { max-height: none; }
+    .pf-table-scroll .data-table { min-width: 560px; }
+    .pf-table-scroll #npsValSchemeTable { min-width: 520px; }
+    .pf-table-scroll #npsValSchemeTable input { width: 100%; min-width: 0; }
+    .pf-report-head { gap: var(--space-3); padding: var(--space-3); }
+    .pf-report-head > div { flex: 1 1 160px; min-width: 0; }
+    .pf-report-head input, .pf-report-head select { width: 100%; max-width: 100%; }
+    .pf-report-head label { width: auto; }
+}
+
+@media (max-width: 700px) {
+    .pf-scheme-row { grid-template-columns: 1fr; }
+    .pf-scheme-row button { justify-content: center; }
+    .pf-table-scroll .data-table { min-width: 480px; }
+    .pf-table-scroll #npsValSchemeTable { min-width: 480px; }
+    #npsValSchemeTable input { width: 100%; min-width: 0; }
+    .form-left { padding: var(--space-4); }
+    .pf-report-head > div { min-width: 100%; }
 }

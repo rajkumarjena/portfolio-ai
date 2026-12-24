@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Setup NPS Account', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>National Pension System (NPS) Tier I - Setup</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="npsAccountForm">
+                <h3>Subscriber details (from the NPS statement)</h3>
+                <div><label>PRAN</label>
+                    <input type="text" name="pran" maxlength="20" placeholder="For example 400080454393" required></div>
+                <div><label>PRAN Generated Date</label>
+                    <input type="date" name="pranGeneratedDate"></div>
+                <div><label>POP Name</label>
+                    <input type="text" name="popName" maxlength="160"
+                           placeholder="HDFC PENSION MANAGEMENT COMPANY LIMITED"></div>
+                <div><label>POP Registration No</label>
+                    <input type="text" name="popRegNo" maxlength="40" placeholder="1615939"></div>
+                <div><label>Corporate / Aggregator Name</label>
+                    <input type="text" name="corporateName" maxlength="160"></div>
+                <div><label>Corporate / Aggregator No</label>
+                    <input type="text" name="corporateNo" maxlength="40"></div>
+                <div><label>Tier I Status</label>
+                    <input type="text" name="tierStatus" maxlength="40" placeholder="Active"></div>
+                <div><label>Investment Option</label>
+                    <input type="text" name="investmentOption" maxlength="60" placeholder="Active Choice"></div>
+                <div><label>Nominee Name</label>
+                    <input type="text" name="nomineeName" maxlength="80"></div>
+                <div><label>Nominee Percentage (%)</label>
+                    <input type="number" name="nomineePercentage" min="0" max="100" step="0.01" value="100"></div>
+
+                <h3>Contribution and return</h3>
+                <div><label>NPS Amount per Month (&#8377;, deducted from salary)</label>
+                    <input type="number" name="monthlyContribution" min="1" step="0.01" required></div>
+                <div><label>Contribution Start Date</label>
+                    <input type="date" name="contributionStartDate" required>
+                    <p class="hint">The date of the first monthly contribution, for example the salary
+                        month of the first deduction.</p>
+                </div>
+                <div><label>XIRR (%)</label>
+                    <input type="number" name="xirrPercent" min="-99.99" max="100" step="0.01"
+                           placeholder="For example 8.02" required>
+                    <p class="hint">The return % printed on the statement, used for the projection.</p>
+                </div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+                <button type="submit" class="primary">Save NPS Account</button>
+            </form>
+        </div>
+
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>From the NPS statement</h3>
+                <p class="hint">The account is opened through HDFC Pension Management Company Limited
+                    (HDFC National Pension Scheme) as Tier I. Copy the PRAN, POP, corporate and nominee
+                    details from the statement header.</p>
+                <p class="hint">The monthly amount is the NPS deduction from salary. Every month it is split
+                    across the schemes by their contribution %. The scheme names and % come from the
+                    statement, for example Scheme E 75%, Scheme C 15%, Scheme G 10%.</p>
+                <div class="nav-buttons">
+                    <a class="btn" href="/pf/nps-valuation.html"><i data-lucide="plus"></i>Record Valuation</a>
+                    <a class="btn" href="/pf/nps-view.html"><i data-lucide="chart-no-axes-column"></i>NPS Report</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h2>Schemes and Contribution %</h2>
+    <div class="form-container">
+        <div class="form-left">
+            <p class="hint">Scheme names from the statement, with the share of each monthly contribution.
+                The shares must add up to 100%.</p>
+            <div id="npsSchemeRows"></div>
+            <button type="button" class="btn btn-secondary" id="npsAddScheme">
+                <i data-lucide="plus"></i>Add Scheme
+            </button>
+            <p class="hint">Total allocation: <strong id="npsSchemeSum">0%</strong></p>
+        </div>
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>Sample NPS statement values</h3>
+                <p class="hint">NPS TRUST- A/C HDFC PENSION FUND MANAGEMENT LIMITED SCHEME E - TIER I POP - 75%</p>
+                <p class="hint">NPS TRUST- A/C HDFC PENSION FUND MANAGEMENT LIMITED SCHEME C - TIER I POP - 15%</p>
+                <p class="hint">NPS TRUST- A/C HDFC PENSION FUND MANAGEMENT LIMITED SCHEME G - TIER I POP - 10%</p>
+                <p class="hint">You can edit the names and % to match your statement.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/pf/nps-valuation.html"><i data-lucide="plus"></i>Record Valuation</a>
+        <a class="btn" href="/pf/nps-view.html"><i data-lucide="chart-no-axes-column"></i>NPS Report</a>
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/nps.js}"></script>
+</th:block>
+</body>
+</html>

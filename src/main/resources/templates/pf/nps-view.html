@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('NPS Returns and Value', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>National Pension System (NPS) - Returns &amp; Value</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="cards" id="npsCards"></div>
+
+    <h2>NPS Investment Details</h2>
+    <div class="pf-report-head">
+        <div><span class="label">PRAN</span><strong id="npsPran">-</strong></div>
+        <div><span class="label">Subscriber</span><strong id="npsSubscriber">-</strong></div>
+        <div><span class="label">POP</span><strong id="npsPop">-</strong></div>
+        <div><span class="label">Tier I Status</span><strong id="npsTier">-</strong></div>
+        <div><span class="label">Nominee</span><strong id="npsNominee">-</strong></div>
+        <div><span class="label">Monthly Amount</span><strong id="npsMonthly">-</strong></div>
+        <div><span class="label">NAV Date Used</span><strong id="npsNavDate">-</strong></div>
+        <div>
+            <label for="npsReportDate">Report Date</label>
+            <input type="date" id="npsReportDate">
+        </div>
+        <div>
+            <button type="button" class="btn" id="npsShowReport">Show</button>
+        </div>
+    </div>
+
+    <div class="table-scroll pf-table-scroll">
+        <table class="data-table pf-report" id="npsSchemeTable">
+            <thead>
+            <tr>
+                <th>Scheme</th>
+                <th class="amt">Allocation %</th>
+                <th class="amt">Total Units</th>
+                <th class="amt">NAV</th>
+                <th class="amt">Value at NAV</th>
+                <th class="amt">Allocated Contribution</th>
+                <th class="amt">Gain / Loss</th>
+                <th class="amt">Return %</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <p class="hint" id="npsValueNote"></p>
+
+    <h2>Time to Time Comparison</h2>
+    <div class="table-scroll pf-table-scroll">
+        <table class="data-table" id="npsHistoryTable">
+            <thead>
+            <tr>
+                <th>Recorded Date</th>
+                <th class="amt">Total Contribution</th>
+                <th class="amt">Value at NAV</th>
+                <th class="amt">Gain / Loss</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <h2>Projection at XIRR %</h2>
+    <div class="form-container">
+        <div class="form-left">
+            <form id="npsProjectionForm">
+                <div><label>Project Up To Date</label>
+                    <input type="date" name="targetDate" required>
+                    <p class="hint">The current value grows at the fed XIRR % each month, and the monthly
+                        amount keeps going in.</p>
+                </div>
+                <div><label>Monthly Contribution</label>
+                    <input type="number" name="monthlyContribution" id="npsProjectionMonthly"
+                           min="0" step="0.01" required>
+                    <p class="hint">Filled from the NPS setup. Change it to see the projection if you
+                        increase your monthly amount.</p>
+                </div>
+                <button type="submit" class="primary">Project Value</button>
+            </form>
+        </div>
+        <div class="form-right">
+            <div class="calculation-card">
+                <h3>Projected Value</h3>
+                <div id="npsProjectionResult">
+                    <p class="hint">Pick a future date to see the value at the fed XIRR %.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/pf/nps-account.html"><i data-lucide="settings"></i>NPS Account</a>
+        <a class="btn" href="/pf/nps-valuation.html"><i data-lucide="plus"></i>Record Valuation</a>
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/nps.js}"></script>
+</th:block>
+</body>
+</html>

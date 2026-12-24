@@ -83,6 +83,24 @@
                             <a th:href="@{/pf/ppf-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>PPF Returns and Maturity</a>
                         </div>
                     </details>
+
+                    <!-- APY-NPS.md: APY and NPS sit beside EPF/PPF inside Fixed Income. -->
+                    <details class="nav-tree nav-subtree">
+                        <summary class="nav-tree-parent"><i data-lucide="hand-coins"></i>ATAL PENSION YOJANA (APY)</summary>
+                        <div class="nav-tree-children">
+                            <a th:href="@{/pf/apy-account.html}" class="nav-link"><i data-lucide="settings"></i>Setup APY Account</a>
+                            <a th:href="@{/pf/apy-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>APY Returns and Report</a>
+                        </div>
+                    </details>
+
+                    <details class="nav-tree nav-subtree">
+                        <summary class="nav-tree-parent"><i data-lucide="shield-check"></i>NATIONAL PENSION SYSTEM (NPS)</summary>
+                        <div class="nav-tree-children">
+                            <a th:href="@{/pf/nps-account.html}" class="nav-link"><i data-lucide="settings"></i>Setup NPS Account</a>
+                            <a th:href="@{/pf/nps-valuation.html}" class="nav-link"><i data-lucide="plus"></i>Record NPS Valuation</a>
+                            <a th:href="@{/pf/nps-view.html}" class="nav-link"><i data-lucide="chart-no-axes-column"></i>NPS Returns and Value</a>
+                        </div>
+                    </details>
                 </div>
             </details>
 

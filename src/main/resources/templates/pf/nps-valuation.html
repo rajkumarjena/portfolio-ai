@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Record NPS Valuation', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>National Pension System (NPS) - Record Valuation</h1>
+
+    <div id="pfBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="npsValuationForm">
+                <div><label>Valuation Date</label>
+                    <input type="date" name="valuationDate" required></div>
+                <div><label>Total Contribution as per Statement (&#8377;)</label>
+                    <input type="number" name="totalContribution" min="0" step="0.01"
+                           placeholder="Leave empty to use amount x months">
+                    <p class="hint">Total Contribution printed in the Investment Details table of the
+                        statement on that date, for example 249364.00.</p>
+                </div>
+                <div><label>Notes</label><textarea name="notes"></textarea></div>
+
+                <h3>Scheme units and NAV on that date</h3>
+                <p class="hint">Enter the Total Units and Latest NAV printed for each scheme on the
+                    statement's Investment Details date.</p>
+                <div class="table-scroll pf-table-scroll">
+                    <table class="data-table" id="npsValSchemeTable">
+                        <thead>
+                        <tr>
+                            <th>Scheme</th>
+                            <th class="amt">Allocation %</th>
+                            <th class="amt">Total Units</th>
+                            <th class="amt">NAV (Unit Value)</th>
+                            <th class="amt">Value at NAV</th>
+                        </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <button type="submit" class="primary">Save Valuation</button>
+            </form>
+        </div>
+    </div>
+
+    <h2>Recorded Valuations</h2>
+    <div class="table-scroll pf-table-scroll">
+        <table class="data-table" id="npsValuationTable">
+            <thead>
+            <tr>
+                <th>Valuation Date</th>
+                <th class="amt">Total Contribution</th>
+                <th class="amt">Value at NAV</th>
+                <th>Notes</th>
+                <th>Action</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <h2>Recorded Scheme Units and NAV</h2>
+    <div class="table-scroll pf-table-scroll">
+        <table class="data-table" id="npsValuationLinesTable">
+            <thead>
+            <tr>
+                <th>Valuation Date</th>
+                <th>Scheme</th>
+                <th class="amt">Total Units</th>
+                <th class="amt">NAV</th>
+                <th class="amt">Value at NAV</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <h2>How the Valuation Is Used</h2>
+    <div class="calculation-card">
+        <p class="hint">Each scheme's total units x its NAV gives the value on the recorded date.
+            The newest recorded date on or before the report date is used.</p>
+        <p class="hint">Until a new date is recorded, every later monthly contribution buys units
+            at that last recorded NAV: monthly amount x scheme % / NAV.</p>
+    </div>
+
+    <div class="nav-buttons">
+        <a class="btn" href="/pf/nps-account.html"><i data-lucide="settings"></i>NPS Account</a>
+        <a class="btn" href="/pf/nps-view.html"><i data-lucide="chart-no-axes-column"></i>NPS Report</a>
+        <a class="btn" href="/index.html"><i data-lucide="house"></i>Home</a>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/nps.js}"></script>
+</th:block>
+</body>
+</html>
