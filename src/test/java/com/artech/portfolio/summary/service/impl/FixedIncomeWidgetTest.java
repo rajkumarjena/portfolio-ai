@@ -110,6 +110,10 @@ class FixedIncomeWidgetTest {
         // 10000 * (1 + 10/400)^4 for one full year
         assertEquals(11038.13, row.getSelfMarketValue(), 0.01);
         assertEquals(row.getSelfInvestment(), row.getFamilyInvestment(), 0.001);
+        assertEquals(10000, view.getTotalSelfInvestment(), 0.001);
+        assertEquals(11038.13, view.getTotalSelfMarketValue(), 0.01);
+        assertEquals(10000, view.getTotalFamilyInvestment(), 0.001);
+        assertEquals(11038.13, view.getTotalFamilyMarketValue(), 0.01);
     }
 
     @Test
@@ -154,6 +158,10 @@ class FixedIncomeWidgetTest {
         assertEquals(0, apy.getSelfInvestment(), 0.001);
         assertEquals(1000, apy.getFamilyInvestment(), 0.001);
         assertEquals(1000, apy.getFamilyMarketValue(), 0.001);
+
+        assertEquals(10000, view.getTotalSelfInvestment(), 0.001);
+        assertEquals(11000, view.getTotalFamilyInvestment(), 0.001);
+        assertEquals(11000, view.getTotalFamilyMarketValue(), 0.001);
     }
 
     private static FixedDeposit closed(double amount) {

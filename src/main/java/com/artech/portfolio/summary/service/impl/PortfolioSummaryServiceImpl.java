@@ -73,7 +73,7 @@ public class PortfolioSummaryServiceImpl implements PortfolioSummaryService {
     static final String MF_ROW_QUARTER = "Current Quarter Investment";
     static final String MF_ROW_YEAR = "Current Year Investment";
     static final String MF_ROW_LAST_YEAR = "Last Year Investment";
-    static final String MF_ROW_TOTAL = "Total Capital Invested and Return";
+    static final String MF_ROW_TOTAL = "Total Invest VS Return";
 
     private final BondRepository bondRepository;
     private final CashFlowDataRepository cashFlowDataRepository;

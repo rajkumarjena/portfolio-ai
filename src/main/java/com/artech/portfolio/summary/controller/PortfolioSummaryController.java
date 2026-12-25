@@ -4,9 +4,11 @@ import com.artech.portfolio.summary.dto.BondWidgetView;
 import com.artech.portfolio.summary.dto.FixedIncomeWidgetView;
 import com.artech.portfolio.summary.dto.MfWidgetView;
 import com.artech.portfolio.summary.dto.MonthlyPlannerWidgetView;
+import com.artech.portfolio.summary.dto.SmallcaseWidgetView;
 import com.artech.portfolio.summary.service.FixedIncomeSummaryService;
 import com.artech.portfolio.summary.service.MonthlyPlannerSummaryService;
 import com.artech.portfolio.summary.service.PortfolioSummaryService;
+import com.artech.portfolio.summary.service.SmallcaseSummaryService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,13 +31,16 @@ public class PortfolioSummaryController {
     private final PortfolioSummaryService portfolioSummaryService;
     private final MonthlyPlannerSummaryService monthlyPlannerSummaryService;
     private final FixedIncomeSummaryService fixedIncomeSummaryService;
+    private final SmallcaseSummaryService smallcaseSummaryService;
 
     public PortfolioSummaryController(PortfolioSummaryService portfolioSummaryService,
                                       MonthlyPlannerSummaryService monthlyPlannerSummaryService,
-                                      FixedIncomeSummaryService fixedIncomeSummaryService) {
+                                      FixedIncomeSummaryService fixedIncomeSummaryService,
+                                      SmallcaseSummaryService smallcaseSummaryService) {
         this.portfolioSummaryService = portfolioSummaryService;
         this.monthlyPlannerSummaryService = monthlyPlannerSummaryService;
         this.fixedIncomeSummaryService = fixedIncomeSummaryService;
+        this.smallcaseSummaryService = smallcaseSummaryService;
     }
 
     /** The Bonds widget: rows + Self/Family figures, fully computed server-side (#6). */
@@ -61,6 +66,15 @@ public class PortfolioSummaryController {
     @GetMapping("/fixed-income")
     public FixedIncomeWidgetView fixedIncome() {
         return fixedIncomeSummaryService.getFixedIncomeWidget();
+    }
+
+    /**
+     * SC_V4 #4: the Smallcase widget - per scheme Current Invest and Current
+     * Value for Self and Family.
+     */
+    @GetMapping("/smallcase")
+    public SmallcaseWidgetView smallcase() {
+        return smallcaseSummaryService.getSmallcaseWidget();
     }
 
     /**

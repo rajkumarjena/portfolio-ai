@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Smallcase Entry and Report', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content sc-page">
+    <!-- SC_V4 #2: the scheme dropdown is moved into the top title bar by smallcase.js. -->
+    <select id="scSelector" class="sc-head-select" aria-label="Smallcase scheme" style="display:none;"></select>
+
+    <div id="scBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="sc-panel" id="scEmpty" style="display:none;">
+        <p>No smallcase configured. Use
+            <a href="/smallcases/smallcase-setup.html">Smallcase Setup</a> to create one.</p>
+    </div>
+
+    <div id="scWorkspace" style="display:none;">
+        <!-- Section A: scheme header reporting -->
+        <section class="sc-section">
+            <div class="sc-section-head">
+                <h2 id="scName">-</h2>
+                <span class="hint" id="scAsOfNote"></span>
+            </div>
+            <div class="sc-metrics">
+                <div class="sc-metric">
+                    <label for="scRealizedInput">Realized Returns</label>
+                    <input type="text" id="scRealizedInput" class="sc-header-input" inputmode="decimal" aria-label="Realized Returns">
+                </div>
+                <div class="sc-metric">
+                    <label for="scCurrentInput">Current Returns</label>
+                    <input type="text" id="scCurrentInput" class="sc-header-input" inputmode="decimal" aria-label="Current Returns">
+                </div>
+                <div class="sc-metric"><span>Total Dividend</span><strong id="scTotalDividend">0</strong></div>
+                <div class="sc-metric"><span>Total Returns</span><strong id="scTotalReturns">0</strong></div>
+                <div class="sc-metric"><span>Total Current Investment</span><strong id="scTotalCurrentInvestment">0</strong></div>
+                <div class="sc-metric green"><span>Current Value</span><strong id="scCurrentValue" class="sc-emph">0</strong></div>
+            </div>
+        </section>
+
+        <!-- Section B: editable entry grid -->
+        <section class="sc-section">
+            <div class="sc-section-head">
+                <h2>Entry Grid</h2>
+                <span class="hint" id="scDirtyNote"></span>
+            </div>
+            <div class="sc-grid-wrap">
+                <table class="sc-grid" id="scGrid">
+                    <thead>
+                    <tr>
+                        <th>Invst. Date</th>
+                        <th>Name</th>
+                        <th>Type</th>
+                        <th>Amount</th>
+                        <th>SMC Chg.</th>
+                        <th>Brokerage</th>
+                        <th>Actual Cost</th>
+                        <th>Current Investment</th>
+                        <th>Action</th>
+                    </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div id="scGridError" class="sc-grid-error" style="display:none;" role="alert"></div>
+            <div class="sc-grid-actions">
+                <button type="button" id="scNewBtn" class="secondary"><i data-lucide="plus"></i>New Smallcase</button>
+                <button type="button" id="scAddRow"><i data-lucide="rows-3"></i>Add Row</button>
+                <button type="button" id="scSave" class="primary"><i data-lucide="save"></i>Save Changes</button>
+                <button type="button" id="scRefresh"><i data-lucide="refresh-cw"></i>Refresh</button>
+                <button type="button" id="scExport"><i data-lucide="download"></i>Export Excel</button>
+            </div>
+        </section>
+
+        <!-- Section C: investment summary by investor -->
+        <section class="sc-section">
+            <h2>Investment Summary by Investor</h2>
+            <div class="table-scroll sc-summary-wrap">
+                <table class="data-table" id="scInvestorTable">
+                    <thead>
+                    <tr>
+                        <th>Investor</th>
+                        <th class="amt">Amount</th>
+                        <th class="amt">SMC</th>
+                        <th class="amt">Brokerage</th>
+                        <th class="amt">Actual Cost</th>
+                        <th class="amt">Current Invt.</th>
+                        <th class="amt">Current Invt + Return</th>
+                    </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/smallcase.js}"></script>
+</th:block>
+</body>
+</html>

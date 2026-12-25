@@ -170,7 +170,7 @@ class MfWidgetTest {
                         "Current Quarter Investment",
                         "Current Year Investment",
                         "Last Year Investment",
-                        "Total Capital Invested and Return"),
+                        "Total Invest VS Return"),
                 view.getRows().stream().map(MfWidgetRow::getLabel).toList());
 
         MfWidgetRow month = row(view, "Current Month Investment");
@@ -191,7 +191,7 @@ class MfWidgetTest {
         assertEquals(LocalDate.of(2026, 3, 31), lastYear.getTo());
 
         // #5: the printed total is a point-in-time figure, so it has no range.
-        MfWidgetRow total = row(view, "Total Capital Invested and Return");
+        MfWidgetRow total = row(view, "Total Invest VS Return");
         assertNull(total.getFrom(), "the total is the statement's own total, not a range");
         assertNull(total.getTo());
     }
@@ -312,7 +312,7 @@ class MfWidgetTest {
         when(transactions.findByOwnerPanIn(List.of(MY_PAN)))
                 .thenReturn(List.of(txn(51L, "2026-10-02", "1000", "10")));
 
-        MfWidgetRow total = row(service.getMfWidget(), "Total Capital Invested and Return");
+        MfWidgetRow total = row(service.getMfWidget(), "Total Invest VS Return");
 
         assertMoney("3294237.30", total.getSelfInvestment());
         assertMoney("5314530.96", total.getSelfMarketValue());
@@ -332,7 +332,7 @@ class MfWidgetTest {
                 printedTotal(MY_PAN, "1000", "900"),
                 printedTotal(MEMBER_PAN, "500", null)));   // a statement with no market value yet
 
-        MfWidgetRow total = row(service.getMfWidget(), "Total Capital Invested and Return");
+        MfWidgetRow total = row(service.getMfWidget(), "Total Invest VS Return");
 
         assertMoney("1000", total.getSelfInvestment());
         assertMoney("900", total.getSelfMarketValue());
