@@ -137,6 +137,22 @@ public class FixedIncomeSummaryServiceImpl implements FixedIncomeSummaryService 
                 apy(selfIds, today), apy(familyIds, today));
         addIfVisible(view, ROW_NPS, "NPS",
                 nps(selfIds, today), nps(familyIds, today));
+
+        // Total Investment and Return row: sum over every visible holding.
+        double totalSelfInvestment = 0;
+        double totalSelfMarketValue = 0;
+        double totalFamilyInvestment = 0;
+        double totalFamilyMarketValue = 0;
+        for (FixedIncomeWidgetRow row : view.getRows()) {
+            totalSelfInvestment += row.getSelfInvestment();
+            totalSelfMarketValue += row.getSelfMarketValue();
+            totalFamilyInvestment += row.getFamilyInvestment();
+            totalFamilyMarketValue += row.getFamilyMarketValue();
+        }
+        view.setTotalSelfInvestment(round2(totalSelfInvestment));
+        view.setTotalSelfMarketValue(round2(totalSelfMarketValue));
+        view.setTotalFamilyInvestment(round2(totalFamilyInvestment));
+        view.setTotalFamilyMarketValue(round2(totalFamilyMarketValue));
         return view;
     }
 

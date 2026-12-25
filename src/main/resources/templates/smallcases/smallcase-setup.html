@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Smallcase Setup', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>Smallcase Setup</h1>
+
+    <div id="scSetupBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="scSetupForm">
+                <div>
+                    <label for="scSchemeName">Smallcase Scheme Name</label>
+                    <input type="text" id="scSchemeName" name="name" maxlength="120"
+                           placeholder="Flagship" required>
+                </div>
+                <div>
+                    <label for="scCompanyName">Providing Company</label>
+                    <input type="text" id="scCompanyName" name="companyName" maxlength="120"
+                           placeholder="Smallcase company name">
+                </div>
+                <div>
+                    <label>Investor Names</label>
+                    <div id="scInvestorList" class="sc-investor-list"></div>
+                    <button type="button" id="scAddInvestor" class="secondary small">
+                        <i data-lucide="plus"></i>Add Investor
+                    </button>
+                    <p class="hint">Each investor is a choice in the Entry Grid Name column.
+                        Add as many investors as the scheme needs.</p>
+                </div>
+                <div>
+                    <label for="scBrokerName">Broker Name</label>
+                    <input type="text" id="scBrokerName" name="brokerName" maxlength="120"
+                           placeholder="Groww, Zerodha">
+                </div>
+                <div>
+                    <label for="scDemat">Demat Account Number</label>
+                    <input type="text" id="scDemat" name="dematAccountNumber" maxlength="60">
+                    <p class="hint">Optional.</p>
+                </div>
+                <div>
+                    <label for="scNotes">Notes</label>
+                    <textarea id="scNotes" name="notes" maxlength="1000"></textarea>
+                </div>
+                <div class="sc-setup-actions">
+                    <button type="submit" id="scSetupSubmit" class="primary"><i data-lucide="save"></i>Save Smallcase</button>
+                    <button type="button" id="scSetupCancel" class="secondary" style="display:none;">Cancel Edit</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- SC_V4 #1: every saved scheme, with an Edit button that loads it into the form above. -->
+    <section class="sc-section sc-setup-list">
+        <h2>Saved Smallcase Schemes</h2>
+        <div class="table-scroll">
+            <table class="data-table" id="scSchemeTable">
+                <thead>
+                <tr>
+                    <th>Scheme Name</th>
+                    <th>Company</th>
+                    <th>Investors</th>
+                    <th>Broker</th>
+                    <th>Demat Account</th>
+                    <th>Notes</th>
+                    <th>Action</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr><td colspan="7" class="hint">Loading saved schemes&hellip;</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/smallcase-setup.js}"></script>
+</th:block>
+</body>
+</html>

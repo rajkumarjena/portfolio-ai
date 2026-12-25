@@ -18,4 +18,10 @@ public class FixedIncomeWidgetView {
 
     /** The visible rows in fixed order: Term Deposit, PPF, EPF, APY, NPS. */
     private List<FixedIncomeWidgetRow> rows = new ArrayList<>();
+
+    /** Sums over all visible rows, one column each (Self/Family). */
+    private double totalSelfInvestment;
+    private double totalSelfMarketValue;
+    private double totalFamilyInvestment;
+    private double totalFamilyMarketValue;
 }

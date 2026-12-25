@@ -131,7 +131,14 @@
           <td class="amt">${money(row.selfMarketValue)}</td>
           <td class="amt family">${money(row.familyInvestment)}</td>
           <td class="amt family">${money(row.familyMarketValue)}</td>
-        </tr>`).join('');
+        </tr>`).join('')
+        + `<tr class="widget-total">
+          <td class="left"><strong>Total Invest VS Return</strong></td>
+          <td class="amt"><strong>${money(summary.totalSelfInvestment)}</strong></td>
+          <td class="amt"><strong>${money(summary.totalSelfMarketValue)}</strong></td>
+          <td class="amt family"><strong>${money(summary.totalFamilyInvestment)}</strong></td>
+          <td class="amt family"><strong>${money(summary.totalFamilyMarketValue)}</strong></td>
+        </tr>`;
     }
 
     const foot = document.getElementById('fixedIncomeWidgetFoot');
@@ -144,6 +151,53 @@
 
   function renderFixedIncomeMessage(message) {
     const body = fixedIncomeBody();
+    if (body) {
+      body.innerHTML = `<tr><td colspan="5" class="muted">${esc(message)}</td></tr>`;
+    }
+  }
+
+  // ---------------------------------------------- SC_V4 #4 Smallcase --
+  // One row per scheme - Current Invest and Current Value for Self and
+  // Family - then the Total Invest VS Return row. The server computed every
+  // figure; this function only formats them.
+  function smallcaseBody() {
+    return document.querySelector('#smallcaseWidgetTable tbody');
+  }
+
+  function renderSmallcase(summary) {
+    const body = smallcaseBody();
+    if (!body) return;
+    const rows = summary.rows || [];
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="5" class="muted">No smallcase investments</td></tr>';
+    } else {
+      body.innerHTML = rows.map(row => `
+        <tr>
+          <td class="left"><span class="widget-label">${esc(row.label)}</span></td>
+          <td class="amt">${money(row.selfInvestment)}</td>
+          <td class="amt">${money(row.selfCurrentValue)}</td>
+          <td class="amt family">${money(row.familyInvestment)}</td>
+          <td class="amt family">${money(row.familyCurrentValue)}</td>
+        </tr>`).join('')
+        + `<tr class="widget-total">
+          <td class="left"><strong>Total Invest VS Return</strong></td>
+          <td class="amt"><strong>${money(summary.totalSelfInvestment)}</strong></td>
+          <td class="amt"><strong>${money(summary.totalSelfCurrentValue)}</strong></td>
+          <td class="amt family"><strong>${money(summary.totalFamilyInvestment)}</strong></td>
+          <td class="amt family"><strong>${money(summary.totalFamilyCurrentValue)}</strong></td>
+        </tr>`;
+    }
+
+    const foot = document.getElementById('smallcaseWidgetFoot');
+    if (foot) {
+      foot.textContent = 'As on ' + fmtDate(summary.asOf)
+        + ' · Family = you + your family members';
+    }
+    if (window.App && window.App.renderIcons) window.App.renderIcons();
+  }
+
+  function renderSmallcaseMessage(message) {
+    const body = smallcaseBody();
     if (body) {
       body.innerHTML = `<tr><td colspan="5" class="muted">${esc(message)}</td></tr>`;
     }
@@ -282,6 +336,16 @@
         return;
       }
       renderFixedIncome(summary);
+    });
+
+  Api.guard(Api.get('/api/portfolio/summary/smallcase'),
+            'Could not load the Smallcase widget')
+    .then(function (summary) {
+      if (!summary) {
+        renderSmallcaseMessage('Summary unavailable');
+        return;
+      }
+      renderSmallcase(summary);
     });
 
   Api.guard(Api.get('/api/portfolio/summary/mutual-funds'),
