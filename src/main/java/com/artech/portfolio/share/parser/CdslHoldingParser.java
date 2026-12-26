@@ -67,7 +67,97 @@ public class CdslHoldingParser {
      * Reads the holdings of the requested DP ID and Client ID. The result is in
      * report order and has one row per ISIN.
      */
+    private static volatile boolean nativeLibsLoaded = false;
+
+    /**
+     * Tess4J 5.13.0 ships only libtesseract and relies on libleptonica being
+     * present on the machine. On a clean Windows install it is not, so the
+     * native load fails with "OCR reader is not available". We bundle both
+     * DLLs as classpath resources and load them explicitly (dependency first)
+     * before Tess4J touches the engine.
+     */
+    private static void loadNativeLibs() {
+        if (nativeLibsLoaded) {
+            return;
+        }
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (!os.contains("win")) {
+            if (os.contains("linux")) {
+                String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+                String dir = arch.contains("64") ? "linux-x86-64" : "linux-x86";
+                String[] libs = {"liblept.so.5", "libtesseract.so.4"};
+                Path tmp = null;
+                try {
+                    tmp = Files.createTempDirectory("share-native-");
+                    for (String lib : libs) {
+                        try (InputStream in = CdslHoldingParser.class
+                                .getResourceAsStream("/" + dir + "/" + lib)) {
+                            if (in == null) {
+                                continue;
+                            }
+                            Path out = tmp.resolve(lib);
+                            Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
+                            System.load(out.toAbsolutePath().toString());
+                        }
+                    }
+                    // Also drop unversioned copies so JNA can find them.
+                    for (String[] pair : new String[][] {
+                            {"liblept.so.5", "liblept.so"},
+                            {"libtesseract.so.4", "libtesseract.so"}}) {
+                        Path src = tmp.resolve(pair[0]);
+                        if (Files.exists(src)) {
+                            Files.copy(src, tmp.resolve(pair[1]),
+                                    StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    }
+                    String existing = System.getProperty("jna.library.path", "");
+                    String tmpPath = tmp.toAbsolutePath().toString();
+                    System.setProperty("jna.library.path",
+                            existing.isEmpty() ? tmpPath : tmpPath + ":" + existing);
+                    // Also keep the usual system locations as fallback.
+                    String extra = "/usr/lib64:/usr/lib:/usr/local/lib:/usr/lib/x86_64-linux-gnu";
+                    System.setProperty("jna.library.path",
+                            System.getProperty("jna.library.path") + ":" + extra);
+                    nativeLibsLoaded = true;
+                    return;
+                } catch (Throwable ignored) {
+                    if (tmp != null) {
+                        deleteDir(tmp);
+                    }
+                }
+            }
+            nativeLibsLoaded = true;
+            return;
+        }
+        String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        String dir = arch.contains("64") ? "win32-x86-64" : "win32-x86";
+        String[] libs = {"libleptonica1841.dll", "libtesseract541.dll"};
+        Path tmp = null;
+        try {
+            tmp = Files.createTempDirectory("share-native-");
+            for (String lib : libs) {
+                try (InputStream in = CdslHoldingParser.class
+                        .getResourceAsStream("/" + dir + "/" + lib)) {
+                    if (in == null) {
+                        continue;
+                    }
+                    Path out = tmp.resolve(lib);
+                    Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
+                    System.load(out.toAbsolutePath().toString());
+                }
+            }
+            nativeLibsLoaded = true;
+        } catch (Throwable ignored) {
+            // Fall through: Tess4J will try its own loading and surface a
+            // clear error if it still cannot start.
+            if (tmp != null) {
+                deleteDir(tmp);
+            }
+        }
+    }
+
     public synchronized List<ParsedHolding> parse(byte[] pdfBytes, String dpId, String clientId) {
+        loadNativeLibs();
         String wantDp = normalizeId(dpId);
         String wantClient = normalizeId(clientId);
         if (wantDp.isEmpty() || wantClient.isEmpty()) {
@@ -83,7 +173,14 @@ public class CdslHoldingParser {
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (UnsatisfiedLinkError | NoClassDefFoundError e) {
-            throw new IllegalArgumentException("The OCR reader is not available on this server");
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            String hint = os.contains("linux")
+                    ? " The bundled OCR libraries could not start. "
+                            + "Install Tesseract on the server (Oracle Linux: "
+                            + "sudo dnf install tesseract tesseract-langpack-eng) "
+                            + "and restart the app."
+                    : "";
+            throw new IllegalArgumentException("The OCR reader is not available on this server." + hint);
         } catch (IOException e) {
             throw new IllegalArgumentException("Unable to read the CDSL report PDF. Select the CDSL holding statement PDF.");
         } finally {
