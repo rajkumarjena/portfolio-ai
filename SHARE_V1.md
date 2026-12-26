@@ -1,0 +1,28 @@
+A. Shares -> My Share Holdings.
+1. Please find sample cdsl holding report of client called cdsl-report.pdf for your reference.
+2. Study the PDF file, we need to capture its data in My Share Holdings as below.
+3. create an Entry Grid(Like small case) which will have ISIN, ISIN Description, Current Balance, Pledge balance, AVG Buy Price, Closing Price and Value attributes to be captured. in the entry grid user can enter manually his stock. this Entry Grid Called Holding Entry Grid. In Holding Entry Grid, only Current Balance, Pledge balance, AVG Buy Price, Closing Price are editable attributes else remaining will be disabled attribute for data edit.
+4. Design the Holding Entry grids like Smallcase Entry Grid. also create a one record right to the down of Holding Entry Grid or the Last row of Holding Entry Grid, that record will be used for manually stock data entry into the Holding Entry Grid by User/client. It will have same culumns as Holding Entry grid also all the columns will be enabled for data entry. when user click adding new stock button, the record will be moved into the Holding Entry Grid where its all culumns will be disabled except Current Balance, Pledge balance, AVG Buy Price, Closing Price columns open for data entry.
+5. The Value should be calculated like Current balance multiply with closing price.
+7.  At the End of Holding Entry Grid, please give a Total row in bold and higher font than entry grid with different color, it will have Three things to be displayed like Investment and Current Value, and return % on investemnt.
+8. The Investment value is : sum of all record's (AVG Buy Price multiply with Current Balance).
+9. The Current value is : sum of all value in Entry Grid.
+10. Return % like ((Current Value - Investment Value)/Investment value) multiply with 100. or use the best rule to get the return % on investment.
+
+11. Also, Add new buttons for adding new stock, Delete button for deleting any stock form grid. Add New Button for adding new stock is explained in above step 3.
+
+12. Also, add another two small buttons (tick or cross) called Accept and Reject with each record in the Holding Entry Grid rows. The accept/reject button will be disabled all the time except anytime if grid's record got updated or new record inserted by background job or any other non-manual user entry job. example when user accept any record in 'Import Share Price' page, when that record comes to the Holding Entry Grid as update or insert then those rows will be highlighted with accept and reject button should be enabled to accept or reject of the record.Accept button is "Tick mark' and Reject button is 'X'.
+    13.situaltion like user manually updating balance or adding new record, then no need of enabling these accept or reject button. Only in case of background job or any other process if updated insert record in to Holding Entry Grid table then these two button will be enabled for that record also the record will be highlighted with different color to identify, accept will accept the updated value or record and reject will retvert the record or values to the previous value.
+
+
+B. Design new page 'Import Share Price', and it should be under Shares (navigation should be Shares -> Import Share Price). Below are the requirement for Import Share Price. The sample CDSL file for import is cdsl-report.pdf for your reference.
+a. Create an provision where user can import his CDSL report. The CDSL report can have multiple DP and Client id, the only DP and Client id which user passed for import that dp and client id's stock only get imported into Entry Grid called Import entry grid, the design of Import Entry grid is same and similar like Holding Entry Grid. So it is essential for user to provide DP id and Client ID while import of CDSL report.
+b.  In the Emport Entry grid, user will validate the entried record by record manually, if he accept any record from Import Entry Grid then same will be deleted from Import Entry Grid and get inserted or updated into Holding entry grid in 'My Share Holdings' page.
+c. The stock's primary or identifiable column is ISIN, both for Holding Entry Grid and Import Entry Grid. The records will be identified based on it for insert/update or delete.
+d. In the Import Entry Grid. the columns are ISIN, ISIN Description, Current Balance, Pledge balance and Closing Price
+e. In import Entry Grid, the Current Balance, Pledge balance, Closing Price are editable attribute else remaining will be disabled attribute for data edit.
+f. In import Entry Grid, there should be two button for each record called Accept and Reject (tick mark and X), both the button will be enabled all the time in Import Entry Grid. If User click Accept button then that record will be deleted from Import Entry Grid and get inserted or updated in Holding entry grid of 'My Share Holdings' page with different color and there too accept and reject button gets enabled for further acceptance in 'My Share Holdings' page.
+g. Client-id and DP id are sensitive information, hence dont capture in anywhere in system or save it in system. It will be used for reading the CDSL report, neither dp id or client id should be saved in anywhere in application or code or any place from the import file location, ensure safty of it.
+h. Once import is done, trash the import file, clean the cache if it saved anywhere also temporary file too as only above required data captured in system.
+i. currently the dummy names under Shares called 'Add new share' and 'View Share' , please delete those names as its not required any more. we need only 'Import Share Price' and 'My Share Holdings' under Shares
+

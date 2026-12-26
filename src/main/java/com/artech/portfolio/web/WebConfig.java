@@ -87,6 +87,12 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addViewController("/smallcases/smallcase-setup.html")
                 .setViewName("smallcases/smallcase-setup");
 
+        // SHARE_V1: Import Share Price and My Share Holdings.
+        registry.addViewController("/shares/import-share-price.html")
+                .setViewName("shares/import-share-price");
+        registry.addViewController("/shares/share-holdings.html")
+                .setViewName("shares/share-holdings");
+
         // MP_V1 #2/#6: Monthly Planner - earnings, spending and the cash-flow report.
         registry.addViewController("/planner/planner-earnings.html").setViewName("planner/planner-earnings");
         registry.addViewController("/planner/planner-spending.html").setViewName("planner/planner-spending");

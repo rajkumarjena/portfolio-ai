@@ -113,19 +113,26 @@
                 </div>
             </details>
 
+            <!-- Direct Equities groups Smallcase and Shares as closed sub-trees. -->
             <details class="nav-tree">
-                <summary class="nav-tree-parent"><i data-lucide="candlestick-chart"></i>Shares</summary>
+                <summary class="nav-tree-parent"><i data-lucide="candlestick-chart"></i>Direct Equities</summary>
                 <div class="nav-tree-children">
-                    <a href="#" class="nav-link"><i data-lucide="badge-indian-rupee"></i>Add New Share</a>
-                    <a href="#" class="nav-link"><i data-lucide="eye"></i>View Shares</a>
-                </div>
-            </details>
+                    <details class="nav-tree nav-subtree">
+                        <summary class="nav-tree-parent"><i data-lucide="layout-grid"></i>Smallcase</summary>
+                        <div class="nav-tree-children">
+                            <a th:href="@{/smallcases/smallcase-setup.html}" class="nav-link"><i data-lucide="settings"></i>Smallcase Setup</a>
+                            <a th:href="@{/smallcases/smallcase-report.html}" class="nav-link"><i data-lucide="file-text"></i>Smallcase - Entry &amp; Report</a>
+                        </div>
+                    </details>
 
-            <details class="nav-tree">
-                <summary class="nav-tree-parent"><i data-lucide="layout-grid"></i>Smallcase</summary>
-                <div class="nav-tree-children">
-                    <a th:href="@{/smallcases/smallcase-setup.html}" class="nav-link"><i data-lucide="settings"></i>Smallcase Setup</a>
-                    <a th:href="@{/smallcases/smallcase-report.html}" class="nav-link"><i data-lucide="file-text"></i>Smallcase - Entry &amp; Report</a>
+                    <!-- SHARE_V1 i: Shares holds only Import Share Price and My Share Holdings. -->
+                    <details class="nav-tree nav-subtree">
+                        <summary class="nav-tree-parent"><i data-lucide="candlestick-chart"></i>Shares</summary>
+                        <div class="nav-tree-children">
+                            <a th:href="@{/shares/import-share-price.html}" class="nav-link"><i data-lucide="file-up"></i>Import Share Price</a>
+                            <a th:href="@{/shares/share-holdings.html}" class="nav-link"><i data-lucide="briefcase"></i>My Share Holdings</a>
+                        </div>
+                    </details>
                 </div>
             </details>
 

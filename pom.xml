@@ -62,6 +62,14 @@
             <version>3.0.4</version>
         </dependency>
 
+        <!-- SHARE_V1: OCR for the scanned CDSL holding statement (image-only PDF).
+             Tess4J wraps the Tesseract engine and bundles its language data. -->
+        <dependency>
+            <groupId>net.sourceforge.tess4j</groupId>
+            <artifactId>tess4j</artifactId>
+            <version>5.13.0</version>
+        </dependency>
+
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>

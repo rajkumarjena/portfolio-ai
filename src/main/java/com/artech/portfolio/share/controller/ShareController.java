@@ -1,0 +1,146 @@
+package com.artech.portfolio.share.controller;
+
+import com.artech.portfolio.share.dto.ShareHoldingRequest;
+import com.artech.portfolio.share.dto.ShareHoldingUpdateRequest;
+import com.artech.portfolio.share.dto.ShareHoldingsView;
+import com.artech.portfolio.share.dto.ShareImportRowRequest;
+import com.artech.portfolio.share.dto.ShareImportRowView;
+import com.artech.portfolio.share.service.ShareService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * SHARE_V1: the Shares API for the signed-in client.
+ *
+ * <ul>
+ *   <li>{@code /api/shares/holdings} - My Share Holdings grid, add / edit /
+ *       delete and Accept / Reject;</li>
+ *   <li>{@code /api/shares/import} - Import Share Price: read the CDSL report
+ *       into the Import Entry Grid, edit, Accept or Reject each record.</li>
+ * </ul>
+ */
+@RestController
+@RequestMapping("/api/shares")
+public class ShareController {
+
+    private final ShareService shareService;
+
+    public ShareController(ShareService shareService) {
+        this.shareService = shareService;
+    }
+
+    @GetMapping("/holdings")
+    public ShareHoldingsView holdings() {
+        return shareService.holdings();
+    }
+
+    @PostMapping("/holdings")
+    public ShareHoldingsView addHolding(@RequestBody ShareHoldingRequest request) {
+        return shareService.addHolding(request);
+    }
+
+    /** SHARE_V2 3/4: "Add and Save Changes" - new and modified rows in one transaction. */
+    @PutMapping("/holdings")
+    public ShareHoldingsView saveHoldings(@RequestBody List<ShareHoldingRequest> requests) {
+        return shareService.saveHoldings(requests);
+    }
+
+    @PutMapping("/holdings/{id}")
+    public ShareHoldingsView updateHolding(@PathVariable Long id,
+                                           @RequestBody ShareHoldingUpdateRequest request) {
+        return shareService.updateHolding(id, request);
+    }
+
+    @DeleteMapping("/holdings/{id}")
+    public ShareHoldingsView deleteHolding(@PathVariable Long id) {
+        return shareService.deleteHolding(id);
+    }
+
+    @PostMapping("/holdings/{id}/accept")
+    public ShareHoldingsView acceptHolding(@PathVariable Long id) {
+        return shareService.acceptHolding(id);
+    }
+
+    @PostMapping("/holdings/{id}/reject")
+    public ShareHoldingsView rejectHolding(@PathVariable Long id) {
+        return shareService.rejectHolding(id);
+    }
+
+    @GetMapping("/import")
+    public List<ShareImportRowView> importRows() {
+        return shareService.importRows();
+    }
+
+    /**
+     * SHARE_V1 B.a: reads the uploaded CDSL report for the given DP ID and
+     * Client ID. The file bytes stay in memory; the DP ID and Client ID are
+     * never saved, logged or returned (SHARE_V1 B.g/h).
+     */
+    @PostMapping("/import")
+    public List<ShareImportRowView> importReport(@RequestParam("file") MultipartFile file,
+                                                 @RequestParam("dpId") String dpId,
+                                                 @RequestParam("clientId") String clientId) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Select the CDSL report PDF to import");
+        }
+        try {
+            return shareService.importReport(file.getBytes(), dpId, clientId);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Unable to read the uploaded CDSL report");
+        }
+    }
+
+    @PutMapping("/import/{id}")
+    public List<ShareImportRowView> updateImportRow(@PathVariable Long id,
+                                                    @RequestBody ShareImportRowRequest request) {
+        return shareService.updateImportRow(id, request);
+    }
+
+    @PostMapping("/import/{id}/accept")
+    public List<ShareImportRowView> acceptImportRow(
+            @PathVariable Long id,
+            @RequestBody(required = false) ShareImportRowRequest request) {
+        return shareService.acceptImportRow(id, request);
+    }
+
+    @DeleteMapping("/import/{id}")
+    public List<ShareImportRowView> rejectImportRow(@PathVariable Long id) {
+        return shareService.rejectImportRow(id);
+    }
+
+    /** SHARE_V2 D/F: Accept All - moves every Import Entry Grid record to My Share Holdings. */
+    @PostMapping("/import/accept-all")
+    public List<ShareImportRowView> acceptAllImportRows(
+            @RequestBody(required = false) List<ShareImportRowRequest> items) {
+        return shareService.acceptAllImportRows(items);
+    }
+
+    /** SHARE_V2 E/F: Reject All - removes every Import Entry Grid record. */
+    @PostMapping("/import/reject-all")
+    public List<ShareImportRowView> rejectAllImportRows() {
+        return shareService.rejectAllImportRows();
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handle(IllegalArgumentException ex) {
+        String message = ex.getMessage() == null ? "Request failed" : ex.getMessage();
+        HttpStatus status = message.contains("not found")
+                ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(status).body(Map.of("message", message));
+    }
+}

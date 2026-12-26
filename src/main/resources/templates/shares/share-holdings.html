@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('My Share Holdings', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content sh-page">
+    <!-- SHARE_V2 6: title, filter box and zero balance check box in one row -->
+    <div class="sc-section-head sh-head">
+        <h1>My Share Holdings</h1>
+        <input type="text" id="shFilter" class="sh-filter" maxlength="100"
+               placeholder="Filter by ISIN or ISIN Description (min 3 characters)"
+               aria-label="Filter stocks">
+        <label class="sh-zero-toggle">
+            <input type="checkbox" id="shIncludeZero"> Include Zero Balance Stock
+        </label>
+    </div>
+
+    <div id="shBanner" class="status-banner" style="display:none;"></div>
+
+    <!-- SHARE_V1 A.3: Holding Entry Grid -->
+    <section class="sc-section">
+        <div class="sc-grid-wrap">
+            <table class="sc-grid sh-grid" id="shGrid">
+                <thead>
+                <tr>
+                    <th>ISIN</th>
+                    <th>ISIN Description</th>
+                    <th>Current Balance</th>
+                    <th>Pledge Balance</th>
+                    <th>AVG Buy Price</th>
+                    <th>Closing Price</th>
+                    <th>Value</th>
+                    <th>Accept</th>
+                    <th>Reject</th>
+                    <th>Action</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+                <tfoot>
+                <!-- SHARE_V1 A.7-10: Total row in bold, larger font and different color -->
+                <tr class="sh-total-row">
+                    <td colspan="10">
+                        <div class="sh-total-items">
+                            <span>Investment: <strong id="shTotalInvestment">0.00</strong></span>
+                            <span>Current Value: <strong id="shTotalValue">0.00</strong></span>
+                            <span>Return %: <strong id="shTotalReturn">0.00%</strong></span>
+                        </div>
+                    </td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+        <div id="shGridError" class="sc-grid-error" style="display:none;" role="alert"></div>
+        <div class="sc-grid-actions">
+            <!-- SHARE_V2 3: one button saves new and modified rows -->
+            <button type="button" id="shSave" class="primary"><i data-lucide="save"></i>Add and Save Changes</button>
+            <button type="button" id="shRefresh"><i data-lucide="refresh-cw"></i>Refresh</button>
+        </div>
+    </section>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/share-holdings.js}"></script>
+</th:block>
+</body>
+</html>

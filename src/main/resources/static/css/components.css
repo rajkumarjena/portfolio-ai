@@ -1949,3 +1949,99 @@ details.sc-entry-panel > summary {
     .sc-metrics { grid-template-columns: 1fr 1fr; }
     .sc-totals { grid-template-columns: 1fr 1fr; }
 }
+
+/* ==========================================================================
+   SHARE_V1: My Share Holdings and Import Share Price.
+   The Holding Entry Grid and the Import Entry Grid reuse the Smallcase grid
+   chrome (.sc-grid, .sc-grid-wrap, .sc-grid-actions). Pending (non-manual)
+   rows are highlighted and carry enabled tick / cross buttons; unsaved manual
+   rows are yellow; the Total row is bold, larger and differently colored.
+   ========================================================================== */
+.sh-grid { min-width: 1080px; }
+table.sc-grid .sh-isin { width: 118px; text-transform: uppercase; }
+table.sc-grid .sh-desc { min-width: 300px; }
+table.sc-grid .sh-num { width: 104px; text-align: right; }
+table.sc-grid .sh-value { padding-top: 9px; white-space: nowrap; text-align: right; }
+table.sc-grid .sh-tick,
+table.sc-grid .sh-cross { padding: 3px 8px; font-size: 13px; font-weight: 700; line-height: 1; }
+table.sc-grid .sh-delete { padding: 4px 6px; font-size: 11px; }
+
+/* SHARE_V1 A.12/13: a record inserted or updated by a non-manual process. */
+table.sc-grid tr.sh-pending td { background: var(--color-info-soft) !important; }
+table.sc-grid tr.sh-pending input { background: #fff; }
+table.sc-grid tr.sh-pending input:disabled { background: #eef1f4; }
+table.sc-grid tr.sh-dirty td { background: var(--color-warn-soft) !important; }
+table.sc-grid tr.sh-draft td { background: var(--color-neutral-soft) !important; }
+table.sc-grid tr.sh-draft input { background: #fff; }
+
+/* SHARE_V1 A.7-10: Total row - bold, larger font, different color. */
+table.sc-grid tr.sh-total-row td {
+    background: var(--color-primary-soft) !important;
+    border-top: 2px solid var(--color-primary);
+    padding: 10px 14px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-primary-dark);
+    text-align: left;
+}
+.sh-total-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+    align-items: baseline;
+}
+.sh-total-items strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.sh-total-items strong.gain { color: var(--color-pass); }
+.sh-total-items strong.loss { color: var(--color-fail); }
+
+@media (max-width: 700px) {
+    .sh-total-items { gap: 12px; font-size: 13px; }
+    .sh-total-items strong { font-size: 15px; }
+}
+
+/* SHARE_V2: header filter row, processing bar and soft buttons. */
+.sh-head { align-items: center; }
+.sh-head h1 { margin: 0; }
+.sh-filter { flex: 1 1 260px; max-width: 420px; min-width: 200px; }
+.sh-zero-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.sh-zero-toggle input[type="checkbox"] { width: auto; margin: 0; }
+
+.sh-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+}
+.sh-progress-track {
+    flex: 1 1 auto;
+    height: 12px;
+    border-radius: 999px;
+    background: var(--color-neutral-soft);
+    overflow: hidden;
+}
+.sh-progress-bar {
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    background: var(--color-primary);
+    transition: width .25s ease;
+}
+#shProgressText {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-primary-dark);
+    white-space: nowrap;
+    min-width: 130px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.sc-grid-actions button:disabled { opacity: .55; cursor: not-allowed; }
