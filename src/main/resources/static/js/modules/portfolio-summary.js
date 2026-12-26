@@ -156,7 +156,7 @@
     }
   }
 
-  // ---------------------------------------------- SC_V4 #4 Smallcase --
+  // -------------------------------------- SC_V4 #4 Direct Equities --
   // One row per scheme - Current Invest and Current Value for Self and
   // Family - then the Total Invest VS Return row. The server computed every
   // figure; this function only formats them.
@@ -339,7 +339,7 @@
     });
 
   Api.guard(Api.get('/api/portfolio/summary/smallcase'),
-            'Could not load the Smallcase widget')
+            'Could not load the Direct Equities widget')
     .then(function (summary) {
       if (!summary) {
         renderSmallcaseMessage('Summary unavailable');

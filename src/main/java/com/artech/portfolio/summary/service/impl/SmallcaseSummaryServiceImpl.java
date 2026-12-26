@@ -11,6 +11,8 @@ import com.artech.portfolio.smallcase.repository.SmallcaseInvestorRepository;
 import com.artech.portfolio.smallcase.repository.SmallcaseRepository;
 import com.artech.portfolio.smallcase.repository.SmallcaseTransactionRepository;
 import com.artech.portfolio.smallcase.util.SmallcaseCalculator;
+import com.artech.portfolio.share.entity.ShareHolding;
+import com.artech.portfolio.share.repository.ShareHoldingRepository;
 import com.artech.portfolio.summary.dto.SmallcaseWidgetRow;
 import com.artech.portfolio.summary.dto.SmallcaseWidgetView;
 import com.artech.portfolio.summary.service.SmallcaseSummaryService;
@@ -46,17 +48,20 @@ public class SmallcaseSummaryServiceImpl implements SmallcaseSummaryService {
     private final SmallcaseRepository smallcaseRepository;
     private final SmallcaseInvestorRepository investorRepository;
     private final SmallcaseTransactionRepository transactionRepository;
+    private final ShareHoldingRepository shareHoldingRepository;
     private final CurrentUserService currentUserService;
     private final Clock clock;
 
     public SmallcaseSummaryServiceImpl(SmallcaseRepository smallcaseRepository,
                                        SmallcaseInvestorRepository investorRepository,
                                        SmallcaseTransactionRepository transactionRepository,
+                                       ShareHoldingRepository shareHoldingRepository,
                                        CurrentUserService currentUserService,
                                        Clock clock) {
         this.smallcaseRepository = smallcaseRepository;
         this.investorRepository = investorRepository;
         this.transactionRepository = transactionRepository;
+        this.shareHoldingRepository = shareHoldingRepository;
         this.currentUserService = currentUserService;
         this.clock = clock;
     }
@@ -100,6 +105,7 @@ public class SmallcaseSummaryServiceImpl implements SmallcaseSummaryService {
             row.setFamilyCurrentValue(round2(row.getFamilyCurrentValue() + value.doubleValue()));
         }
 
+        List<SmallcaseWidgetRow> rows = new ArrayList<>();
         for (SmallcaseWidgetRow row : byName.values()) {
             // Hide a scheme that has no investment and no current value in both
             // columns (same rule as the Fixed Income card).
@@ -107,7 +113,7 @@ public class SmallcaseSummaryServiceImpl implements SmallcaseSummaryService {
                     && isZero(row.getFamilyInvestment()) && isZero(row.getFamilyCurrentValue())) {
                 continue;
             }
-            view.getRows().add(row);
+            rows.add(row);
             view.setTotalSelfInvestment(round2(view.getTotalSelfInvestment() + row.getSelfInvestment()));
             view.setTotalSelfCurrentValue(round2(view.getTotalSelfCurrentValue()
                     + row.getSelfCurrentValue()));
@@ -116,6 +122,37 @@ public class SmallcaseSummaryServiceImpl implements SmallcaseSummaryService {
             view.setTotalFamilyCurrentValue(round2(view.getTotalFamilyCurrentValue()
                     + row.getFamilyCurrentValue()));
         }
+
+        // Share Holding row: Investment = sum of AVG Buy Price x Current Balance,
+        // Current Value = sum of Current Balance x Closing Price, for Self and
+        // for the whole family scope (mirrors the My Share Holdings totals).
+        double[] selfShares = shareTotals(me.getId());
+        double famInv = 0.0;
+        double famVal = 0.0;
+        for (Long id : familyIds) {
+            double[] r = shareTotals(id);
+            famInv += r[0];
+            famVal += r[1];
+        }
+        if (!(isZero(selfShares[0]) && isZero(selfShares[1])
+                && isZero(famInv) && isZero(famVal))) {
+            SmallcaseWidgetRow shareRow = new SmallcaseWidgetRow();
+            shareRow.setLabel("Share Holding");
+            shareRow.setSelfInvestment(round2(selfShares[0]));
+            shareRow.setSelfCurrentValue(round2(selfShares[1]));
+            shareRow.setFamilyInvestment(round2(famInv));
+            shareRow.setFamilyCurrentValue(round2(famVal));
+            rows.add(shareRow);
+            view.setTotalSelfInvestment(round2(view.getTotalSelfInvestment() + shareRow.getSelfInvestment()));
+            view.setTotalSelfCurrentValue(round2(view.getTotalSelfCurrentValue()
+                    + shareRow.getSelfCurrentValue()));
+            view.setTotalFamilyInvestment(round2(view.getTotalFamilyInvestment()
+                    + shareRow.getFamilyInvestment()));
+            view.setTotalFamilyCurrentValue(round2(view.getTotalFamilyCurrentValue()
+                    + shareRow.getFamilyCurrentValue()));
+        }
+
+        view.getRows().addAll(rows);
         return view;
     }
 
@@ -147,6 +184,23 @@ public class SmallcaseSummaryServiceImpl implements SmallcaseSummaryService {
                 smallcase.getRealizedReturns(), smallcase.getCurrentReturns(), today);
         return report.getHeader() == null || report.getHeader().getCurrentValue() == null
                 ? BigDecimal.ZERO : report.getHeader().getCurrentValue();
+    }
+
+    /** Share Holding totals for one client: [investment, current value]. */
+    private double[] shareTotals(Long clientId) {
+        BigDecimal investment = BigDecimal.ZERO;
+        BigDecimal currentValue = BigDecimal.ZERO;
+        for (ShareHolding holding : shareHoldingRepository.findByClientIdOrderByIsinAscIdAsc(clientId)) {
+            BigDecimal balance = holding.getCurrentBalance() == null
+                    ? BigDecimal.ZERO : holding.getCurrentBalance();
+            BigDecimal avg = holding.getAvgBuyPrice() == null
+                    ? BigDecimal.ZERO : holding.getAvgBuyPrice();
+            BigDecimal closing = holding.getClosingPrice() == null
+                    ? BigDecimal.ZERO : holding.getClosingPrice();
+            investment = investment.add(avg.multiply(balance));
+            currentValue = currentValue.add(balance.multiply(closing));
+        }
+        return new double[] {investment.doubleValue(), currentValue.doubleValue()};
     }
 
     private static List<Long> familyScope(Client me) {

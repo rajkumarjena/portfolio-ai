@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Import Share Price', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content sh-page">
+    <div class="sc-section-head">
+        <h1>Import Share Price</h1>
+    </div>
+
+    <div id="shImportBanner" class="status-banner" style="display:none;"></div>
+
+    <section class="sc-section">
+        <!-- SHARE_V1 B.a: CDSL report import for one DP ID and Client ID -->
+        <div class="form-container">
+            <div class="form-left">
+                <form id="shImportForm" autocomplete="off">
+                    <div>
+                        <label for="shDpId">DP ID</label>
+                        <input type="text" id="shDpId" name="dpId" maxlength="20" placeholder="DP ID">
+                    </div>
+                    <div>
+                        <label for="shClientId">Client ID</label>
+                        <input type="text" id="shClientId" name="clientId" maxlength="20" placeholder="Client ID">
+                    </div>
+                    <div>
+                        <label for="shReportFile">CDSL Report (PDF)</label>
+                        <input type="file" id="shReportFile" name="file" accept=".pdf,application/pdf">
+                    </div>
+                    <p class="hint">DP ID and Client ID only select which DP and Client rows are read from the
+                        report. The application does not save them or the report file.</p>
+                    <div class="sc-setup-actions">
+                        <button type="submit" id="shImportBtn" class="primary"><i data-lucide="file-up"></i>Import</button>
+                    </div>
+                    <!-- SHARE_V2 A: processing bar with % right below the Import button -->
+                    <div id="shProgressWrap" class="sh-progress" style="display:none;"
+                         role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                        <div class="sh-progress-track"><div id="shProgressBar" class="sh-progress-bar"></div></div>
+                        <span id="shProgressText">Processing... 0%</span>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <!-- SHARE_V1 B.b-f: Import Entry Grid -->
+    <section class="sc-section">
+        <div class="sc-section-head">
+            <h2>Import Entry Grid</h2>
+        </div>
+        <div class="sc-grid-wrap">
+            <table class="sc-grid sh-grid" id="shImportGrid">
+                <thead>
+                <tr>
+                    <th>ISIN</th>
+                    <th>ISIN Description</th>
+                    <th>Current Balance</th>
+                    <th>Pledge Balance</th>
+                    <th>Closing Price</th>
+                    <th>Accept</th>
+                    <th>Reject</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <div id="shImportError" class="sc-grid-error" style="display:none;" role="alert"></div>
+        <!-- SHARE_V2 C-E: Accept All and Reject All buttons after the grid -->
+        <div class="sc-grid-actions">
+            <button type="button" id="shAcceptAll" class="primary" disabled><i data-lucide="check-check"></i>Accept All</button>
+            <button type="button" id="shRejectAll" class="secondary" disabled><i data-lucide="x"></i>Reject All</button>
+        </div>
+    </section>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/import-share-price.js}"></script>
+</th:block>
+</body>
+</html>
