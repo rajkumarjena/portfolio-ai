@@ -50,5 +50,9 @@ public class ShareHoldingInvestor {
     @Column(precision = 19, scale = 4)
     private BigDecimal shares;
 
+    /** SHARE_V5: Primary Market(IPO) or Secondary Market. Default is Secondary Market. */
+    @Column(name = "holding_type", length = 50)
+    private String holdingType = "Secondary Market";
+
     private int sortOrder;
 }

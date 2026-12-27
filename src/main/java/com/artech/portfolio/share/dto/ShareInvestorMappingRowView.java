@@ -13,4 +13,5 @@ public class ShareInvestorMappingRowView {
     private Long investorClientId;
     private String investorName;
     private BigDecimal shares;
+    private String holdingType;
 }

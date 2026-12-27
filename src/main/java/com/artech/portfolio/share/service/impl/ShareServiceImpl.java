@@ -68,6 +68,8 @@ public class ShareServiceImpl implements ShareService {
     private static final BigDecimal ZERO_2 = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     private static final BigDecimal ZERO_4 = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
     private static final String DUPLICATE_ISIN = "A stock with this ISIN is already in the grid";
+    private static final String HOLDING_TYPE_PRIMARY = "Primary Market(IPO)";
+    private static final String HOLDING_TYPE_SECONDARY = "Secondary Market";
 
     private final ShareHoldingRepository holdingRepository;
     private final ShareImportRowRepository importRowRepository;
@@ -625,6 +627,7 @@ public class ShareServiceImpl implements ShareService {
             mapping.setDematAccount(account);
             mapping.setInvestor(investor);
             mapping.setShares(shares.setScale(4, RoundingMode.HALF_UP));
+            mapping.setHoldingType(holdingType(row.getHoldingType()));
             mapping.setSortOrder(order++);
             toSave.add(mapping);
         }
@@ -1058,6 +1061,7 @@ public class ShareServiceImpl implements ShareService {
         mapping.setDematAccount(account);
         mapping.setInvestor(investor);
         mapping.setShares(nz(holding.getCurrentBalance()).setScale(4, RoundingMode.HALF_UP));
+        mapping.setHoldingType(HOLDING_TYPE_SECONDARY);
         mapping.setSortOrder(0);
         holdingInvestorRepository.save(mapping);
     }
@@ -1090,6 +1094,7 @@ public class ShareServiceImpl implements ShareService {
                 row.setInvestorClientId(investor.getClientId());
                 row.setInvestorName(investor.getName());
                 row.setShares(holding.getCurrentBalance());
+                row.setHoldingType(HOLDING_TYPE_SECONDARY);
                 view.getRows().add(row);
             }
         } else {
@@ -1101,6 +1106,7 @@ public class ShareServiceImpl implements ShareService {
                 row.setInvestorClientId(mapping.getInvestor().getClientId());
                 row.setInvestorName(mapping.getInvestor().getName());
                 row.setShares(mapping.getShares());
+                row.setHoldingType(holdingType(mapping.getHoldingType()));
                 view.getRows().add(row);
             }
         }
@@ -1153,6 +1159,19 @@ public class ShareServiceImpl implements ShareService {
     private static String investorLabel(ShareDematInvestor investor) {
         String name = investor.getName();
         return name != null && !name.isBlank() ? name : "Unassigned";
+    }
+
+    /** SHARE_V5: only two holding types are allowed; null or blank uses Secondary Market. */
+    private static String holdingType(String raw) {
+        String value = trimToNull(raw);
+        if (value == null || HOLDING_TYPE_SECONDARY.equalsIgnoreCase(value)) {
+            return HOLDING_TYPE_SECONDARY;
+        }
+        if (HOLDING_TYPE_PRIMARY.equalsIgnoreCase(value.replace(" (IPO)", "(IPO)"))) {
+            return HOLDING_TYPE_PRIMARY;
+        }
+        throw new IllegalArgumentException(
+                "Holding Type must be Primary Market(IPO) or Secondary Market");
     }
 
     private static boolean inRange(LocalDate date, LocalDate from, LocalDate to) {
