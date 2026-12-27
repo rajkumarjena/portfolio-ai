@@ -1,9 +1,8 @@
 package com.artech.portfolio.share.parser;
 
-import com.sun.jna.Pointer;
-import net.sourceforge.tess4j.ITessAPI;
-import net.sourceforge.tess4j.TessAPI;
 import org.apache.pdfbox.Loader;
+import org.bytedeco.javacpp.BytePointer;
+import org.bytedeco.tesseract.TessBaseAPI;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.slf4j.Logger;
@@ -16,7 +15,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -30,13 +29,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.bytedeco.tesseract.global.tesseract.OEM_DEFAULT;
+import static org.bytedeco.tesseract.global.tesseract.PSM_SINGLE_BLOCK;
+
 /**
  * SHARE_V1 B: reads a CDSL Transaction Cum Holding Statement PDF.
  *
  * <p>The sample CDSL report is an image-only PDF (no text layer), so each page
  * is rendered to a bitmap. The table grid lines are found from the pixels,
  * every row band is cut into cells, and the cells are read with Tesseract
- * (Tess4J). Only the "STATEMENT OF HOLDINGS" rows of the requested DP ID and
+ * (JavaCPP Presets, bundled in the application jar). Only the "STATEMENT OF
+ * HOLDINGS" rows of the requested DP ID and
  * Client ID are returned: a holdings row is a grid row whose first cell is an
  * ISIN. Transaction rows have the posted date in the first cell, so they are
  * never picked up.</p>
@@ -75,147 +78,24 @@ public class CdslHoldingParser {
     private static volatile String nativeLoadError = null;
 
     /**
-     * Tess4J 5.13.0 ships only libtesseract and relies on libleptonica being
-     * present on the machine. On a clean Windows install it is not, so the
-     * native load fails with "OCR reader is not available". We bundle both
-     * DLLs as classpath resources and load them explicitly (dependency first)
-     * before Tess4J touches the engine.
+     * Tesseract and Leptonica come from the JavaCPP Presets jars, which hold
+     * native libraries for 64-bit Linux and Windows inside the application
+     * jar. JavaCPP extracts them to a local cache and loads them. No Tesseract
+     * install or OS change is needed on the server.
      */
     private static void loadNativeLibs() {
         if (nativeLibsLoaded) {
             return;
         }
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        String systemPaths = "/usr/lib64:/usr/lib:/usr/local/lib:/usr/lib/x86_64-linux-gnu";
-        if (os.contains("linux")) {
-            String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
-            String dir = arch.contains("64") ? "linux-x86-64" : "linux-x86";
-            // Prefer a system-installed Tesseract (built against this distro's
-            // glibc) over the bundled .so files, which may need a newer glibc.
-            // Try common install locations across distros (RHEL/OL and Debian/Ubuntu).
-            String[] systemCandidates = {
-                    "/usr/lib64/libtesseract.so.4", "/usr/lib64/libtesseract.so",
-                    "/usr/lib/x86_64-linux-gnu/libtesseract.so.4",
-                    "/usr/lib/x86_64-linux-gnu/libtesseract.so",
-                    "/usr/lib/libtesseract.so.4", "/usr/lib/libtesseract.so"};
-            boolean systemLoaded = false;
-            for (String candidate : systemCandidates) {
-                try {
-                    if (new java.io.File(candidate).exists()) {
-                        System.load(candidate);
-                        systemLoaded = true;
-                        break;
-                    }
-                } catch (Throwable t) {
-                    nativeLoadError = t.toString();
-                }
-            }
-            if (!systemLoaded) {
-                try {
-                    System.loadLibrary("tesseract");
-                    systemLoaded = true;
-                } catch (Throwable t) {
-                    nativeLoadError = t.toString();
-                    log.warn("OCR: system Tesseract not available: {}", t.toString());
-                }
-            }
-            if (systemLoaded) {
-                String existing = System.getProperty("jna.library.path", "");
-                if (existing.isEmpty()) {
-                    System.setProperty("jna.library.path", systemPaths);
-                } else if (!existing.contains(systemPaths)) {
-                    System.setProperty("jna.library.path", existing + ":" + systemPaths);
-                }
-                nativeLibsLoaded = true;
-                nativeLoadError = null;
-                log.info("OCR: using system Tesseract library");
-                return;
-            }
-            // Fall back to the bundled libraries (may fail on older glibc).
-            String[] libs = {"liblept.so.5", "libtesseract.so.4"};
-            Path tmp = null;
-            try {
-                tmp = Files.createTempDirectory("share-native-");
-                for (String lib : libs) {
-                    try (InputStream in = CdslHoldingParser.class
-                            .getResourceAsStream("/" + dir + "/" + lib)) {
-                        if (in == null) {
-                            continue;
-                        }
-                        Path out = tmp.resolve(lib);
-                        Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
-                        System.load(out.toAbsolutePath().toString());
-                    }
-                }
-                for (String[] pair : new String[][] {
-                        {"liblept.so.5", "liblept.so"},
-                        {"libtesseract.so.4", "libtesseract.so"}}) {
-                    Path src = tmp.resolve(pair[0]);
-                    if (Files.exists(src)) {
-                        Files.copy(src, tmp.resolve(pair[1]),
-                                StandardCopyOption.REPLACE_EXISTING);
-                    }
-                }
-                String existing = System.getProperty("jna.library.path", "");
-                String tmpPath = tmp.toAbsolutePath().toString();
-                String combined = existing.isEmpty() ? tmpPath : tmpPath + ":" + existing;
-                if (!combined.contains(systemPaths)) {
-                    combined = combined + ":" + systemPaths;
-                }
-                System.setProperty("jna.library.path", combined);
-                nativeLibsLoaded = true;
-                nativeLoadError = null;
-                log.info("OCR: bundled Linux libraries loaded from {}", tmpPath);
-                return;
-            } catch (Throwable t) {
-                nativeLoadError = t.toString();
-                log.warn("OCR: bundled Linux libraries failed to load: {}", t.toString());
-                if (tmp != null) {
-                    deleteDir(tmp);
-                }
-            }
-            // Ensure JNA can still find a system install even after bundled failure.
-            String existing = System.getProperty("jna.library.path", "");
-            if (existing.isEmpty()) {
-                System.setProperty("jna.library.path", systemPaths);
-            } else if (!existing.contains(systemPaths)) {
-                System.setProperty("jna.library.path", existing + ":" + systemPaths);
-            }
-            nativeLibsLoaded = true;
-            return;
-        }
-        if (!os.contains("win")) {
-            // Other OS: leave loading to Tess4J / the JVM.
-            nativeLibsLoaded = true;
-            return;
-        }
-        String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
-        String dir = arch.contains("64") ? "win32-x86-64" : "win32-x86";
-        String[] libs = {"libleptonica1841.dll", "libtesseract541.dll"};
-        Path tmp = null;
         try {
-            tmp = Files.createTempDirectory("share-native-");
-            for (String lib : libs) {
-                try (InputStream in = CdslHoldingParser.class
-                        .getResourceAsStream("/" + dir + "/" + lib)) {
-                    if (in == null) {
-                        continue;
-                    }
-                    Path out = tmp.resolve(lib);
-                    Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
-                    System.load(out.toAbsolutePath().toString());
-                }
-            }
+            org.bytedeco.javacpp.Loader.load(org.bytedeco.leptonica.global.leptonica.class);
+            org.bytedeco.javacpp.Loader.load(org.bytedeco.tesseract.global.tesseract.class);
             nativeLibsLoaded = true;
             nativeLoadError = null;
-            log.info("OCR: bundled Windows libraries loaded from {}", tmp.toAbsolutePath());
+            log.info("OCR: bundled Tesseract libraries loaded");
         } catch (Throwable t) {
             nativeLoadError = t.toString();
-            log.warn("OCR: bundled Windows libraries failed to load: {}", t.toString());
-            if (tmp != null) {
-                deleteDir(tmp);
-            }
-            nativeLibsLoaded = true;
+            log.error("OCR: bundled Tesseract libraries failed to load: {}", t.toString());
         }
     }
 
@@ -238,18 +118,12 @@ public class CdslHoldingParser {
         } catch (IOException e) {
             throw new IllegalArgumentException("Unable to read the CDSL report PDF. Select the CDSL holding statement PDF.");
         } catch (Throwable e) {
-            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             String reason = e.toString();
             if (nativeLoadError != null && !nativeLoadError.equals(reason)) {
                 reason = reason + " [native load: " + nativeLoadError + "]";
             }
-            String hint = os.contains("linux")
-                    ? " Install Tesseract on the server (Ubuntu/Debian: "
-                            + "sudo apt-get install -y tesseract-ocr tesseract-ocr-eng ; "
-                            + "Oracle Linux 8: sudo dnf install tesseract ; "
-                            + "Oracle Linux 9: sudo dnf install tesseract tesseract-langpack-eng) "
-                            + "and restart the app."
-                    : " Install Tesseract on this machine and restart the app.";
+            String hint = " The OCR libraries are bundled with the app for 64-bit "
+                    + "Linux and Windows. Check the server log for the full error.";
             log.error("OCR reader unavailable: {}", reason, e);
             throw new IllegalArgumentException(
                     "The OCR reader is not available on this server. Reason: " + reason + "." + hint);
@@ -564,35 +438,35 @@ public class CdslHoldingParser {
         }
     }
 
-    /** Thin wrapper over the Tesseract C API with one engine per character set. */
+    /** Thin wrapper over the Tesseract API with one engine per character set. */
     private static final class Ocr implements AutoCloseable {
-        private final TessAPI api = TessAPI.INSTANCE;
-        private final ITessAPI.TessBaseAPI isin;
-        private final ITessAPI.TessBaseAPI desc;
-        private final ITessAPI.TessBaseAPI num;
+        private final TessBaseAPI isin;
+        private final TessBaseAPI desc;
+        private final TessBaseAPI num;
 
         Ocr(Path dataDir) {
             String data = dataDir.toAbsolutePath().toString();
-            isin = create(data, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 6);
-            desc = create(data, null, 6);
-            num = create(data, "0123456789.,-", 6);
+            isin = create(data, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+            desc = create(data, null);
+            num = create(data, "0123456789.,-");
         }
 
-        private ITessAPI.TessBaseAPI create(String data, String whitelist, int psm) {
-            ITessAPI.TessBaseAPI handle = api.TessBaseAPICreate();
-            int rc = api.TessBaseAPIInit3(handle, data, "eng");
+        private TessBaseAPI create(String data, String whitelist) {
+            TessBaseAPI handle = new TessBaseAPI();
+            int rc = handle.Init(data, "eng", OEM_DEFAULT);
             if (rc != 0) {
-                throw new IllegalStateException("OCR engine could not start");
+                handle.close();
+                throw new IllegalStateException("OCR engine could not start (code " + rc + ")");
             }
-            // 6 = one uniform block of text, right for a table cell
-            api.TessBaseAPISetPageSegMode(handle, psm);
+            // PSM_SINGLE_BLOCK = one uniform block of text, right for a table cell
+            handle.SetPageSegMode(PSM_SINGLE_BLOCK);
             if (whitelist != null) {
-                api.TessBaseAPISetVariable(handle, "tessedit_char_whitelist", whitelist);
+                handle.SetVariable("tessedit_char_whitelist", whitelist);
             }
             return handle;
         }
 
-        String text(ITessAPI.TessBaseAPI handle, BufferedImage image) {
+        String text(TessBaseAPI handle, BufferedImage image) {
             int w = image.getWidth();
             int h = image.getHeight();
             byte[] pixels = new byte[w * h];
@@ -601,22 +475,30 @@ public class CdslHoldingParser {
                     pixels[y * w + x] = (byte) (image.getRGB(x, y) & 255);
                 }
             }
-            api.TessBaseAPISetImage(handle, ByteBuffer.wrap(pixels), w, h, 1, w);
-            Pointer pointer = api.TessBaseAPIGetUTF8Text(handle);
+            handle.SetImage(pixels, w, h, 1, w);
+            // Raw image buffers carry no DPI. Set it so Tesseract does not
+            // fall back to 70 dpi ("Invalid resolution 0 dpi" warning).
+            handle.SetSourceResolution((int) DPI);
+            BytePointer pointer = handle.GetUTF8Text();
             if (pointer == null) {
                 return "";
             }
-            String text = pointer.getString(0, "UTF-8");
-            api.TessDeleteText(pointer);
-            return text;
+            try {
+                return pointer.getString(StandardCharsets.UTF_8);
+            } finally {
+                pointer.deallocate();
+            }
         }
 
         @Override
         public void close() {
-            for (ITessAPI.TessBaseAPI handle : new ITessAPI.TessBaseAPI[]{isin, desc, num}) {
+            for (TessBaseAPI handle : new TessBaseAPI[]{isin, desc, num}) {
                 if (handle != null) {
-                    api.TessBaseAPIEnd(handle);
-                    api.TessBaseAPIDelete(handle);
+                    try {
+                        handle.End();
+                    } finally {
+                        handle.close();
+                    }
                 }
             }
         }
