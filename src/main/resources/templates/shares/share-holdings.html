@@ -56,6 +56,36 @@
             <button type="button" id="shRefresh"><i data-lucide="refresh-cw"></i>Refresh</button>
         </div>
     </section>
+
+    <!-- SHARE_V3 a/b: Investor Mapping panel below the grid and button row -->
+    <section class="sc-section sh-mapping" id="shMappingSection">
+        <div class="sc-section-head">
+            <h2>Investor Mapping</h2>
+        </div>
+        <p id="shMappingHint" class="hint">Select a stock in My Share Holdings to map its investors.</p>
+        <div id="shMappingBody" style="display:none;">
+            <p id="shMappingStock" class="sh-mapping-stock"></p>
+            <div class="sc-grid-wrap">
+                <table class="sc-grid sh-mapping-grid" id="shMappingGrid">
+                    <thead>
+                    <tr>
+                        <th>Demat Account Number</th>
+                        <th>Investor Name</th>
+                        <th>Number Of Shares</th>
+                        <th>Action</th>
+                    </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div id="shMappingError" class="sc-grid-error" style="display:none;" role="alert"></div>
+            <p id="shMappingTotal" class="hint sh-mapping-total"></p>
+            <div class="sc-grid-actions">
+                <button type="button" id="shAddInvestor" class="secondary"><i data-lucide="plus"></i>Add Investor</button>
+                <button type="button" id="shSaveMapping" class="primary"><i data-lucide="save"></i>Save</button>
+            </div>
+        </div>
+    </section>
 </main>
 
 <th:block id="scripts" th:fragment="scripts">

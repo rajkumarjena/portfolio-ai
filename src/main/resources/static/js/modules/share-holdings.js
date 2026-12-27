@@ -27,6 +27,11 @@
     const fmt2 = v => (Number(v) || 0).toLocaleString('en-IN', {
         minimumFractionDigits: 2, maximumFractionDigits: 2
     });
+    const fmtInt = v => (v === null || v === undefined || v === '' || isNaN(Number(v)))
+        ? '' : String(Math.round(Number(v)));
+
+    // SHARE_V3 a-f: Investor Mapping panel state for the selected grid row.
+    const mappingState = { holdingId: null, view: null };
 
     function banner(text, error) {
         const el = byId('shBanner');
@@ -93,6 +98,16 @@
         const rows = (view && view.rows) || [];
         tbody.innerHTML = rows.map(rowHtml).join('') + DRAFT_ROW;
         refreshView();
+        // SHARE_V3 c: keep the selected stock loaded in Investor Mapping.
+        const selectedId = mappingState.holdingId;
+        if (selectedId != null) {
+            const selected = tbody.querySelector('tr[data-id="' + selectedId + '"]');
+            if (selected) {
+                selectRow(selected, true).catch(err => showMappingError(err.message));
+            } else {
+                clearMapping();
+            }
+        }
     }
 
     function dataRows() {
@@ -363,6 +378,252 @@
         }
     }
 
+    // ---------------------------------------------- SHARE_V3 Investor Mapping --
+
+    function showMappingError(text) {
+        const el = byId('shMappingError');
+        if (!el) return;
+        el.textContent = text;
+        el.style.display = 'block';
+    }
+
+    function clearMappingError() {
+        const el = byId('shMappingError');
+        if (!el) return;
+        el.textContent = '';
+        el.style.display = 'none';
+    }
+
+    function clearMapping() {
+        mappingState.holdingId = null;
+        mappingState.view = null;
+        const grid = byId('shGrid');
+        if (grid) {
+            grid.querySelectorAll('tr.sh-selected').forEach(r => r.classList.remove('sh-selected'));
+        }
+        const hint = byId('shMappingHint');
+        if (hint) {
+            hint.textContent = 'Select a stock in My Share Holdings to map its investors.';
+            hint.style.display = '';
+        }
+        const body = byId('shMappingBody');
+        if (body) body.style.display = 'none';
+        clearMappingError();
+    }
+
+    function mappingRowHtml(row, accounts) {
+        const list = accounts || [];
+        let accountId = row && row.dematAccountId != null ? row.dematAccountId : null;
+        if (accountId == null || !list.some(a => String(a.id) === String(accountId))) {
+            const primary = list.find(a => a.primaryDemat) || list[0] || null;
+            accountId = primary ? primary.id : null;
+        }
+        const account = list.find(a => String(a.id) === String(accountId)) || null;
+        const investors = account ? (account.investors || []) : [];
+        let investorId = row && row.investorId != null ? row.investorId : null;
+        if (investorId == null || !investors.some(i => String(i.id) === String(investorId))) {
+            const primaryInv = investors.find(i => i.primaryInvestor) || investors[0] || null;
+            investorId = primaryInv ? primaryInv.id : null;
+        }
+        const accountOptions = list.map(a =>
+            `<option value="${a.id}"${String(a.id) === String(accountId) ? ' selected' : ''}>`
+            + `${esc(a.dematAccountNumber)}${a.primaryDemat ? ' (Primary)' : ''}</option>`).join('');
+        const investorOptions = investors.map(i =>
+            `<option value="${i.id}"${String(i.id) === String(investorId) ? ' selected' : ''}>`
+            + `${esc(i.name)}${i.primaryInvestor ? ' (Primary)' : ''}</option>`).join('');
+        const shares = row && row.shares != null ? fmtInt(row.shares)
+            : (row && row.blankShares ? '' : '0');
+        return `<tr data-map-row="1">
+            <td><select class="shm-demat" aria-label="Demat account number">${accountOptions}</select></td>
+            <td><select class="shm-investor" aria-label="Investor name">${investorOptions}</select></td>
+            <td><input class="shm-shares sh-num" type="text" inputmode="numeric" maxlength="18"
+                       value="${esc(shares)}" placeholder="0" aria-label="Number of shares"></td>
+            <td><button type="button" class="small danger shm-remove" aria-label="Remove investor">Remove</button></td>
+        </tr>`;
+    }
+
+    function renderMappingRows(rows) {
+        const tbody = byId('shMappingGrid').querySelector('tbody');
+        const accounts = (mappingState.view && mappingState.view.dematAccounts) || [];
+        const list = rows && rows.length ? rows : [null];
+        tbody.innerHTML = list.map(r => mappingRowHtml(r, accounts)).join('');
+        updateMappingTotal();
+    }
+
+    function updateMappingTotal() {
+        const el = byId('shMappingTotal');
+        if (!el || !mappingState.view) return;
+        const tbody = byId('shMappingGrid').querySelector('tbody');
+        let total = 0;
+        tbody.querySelectorAll('.shm-shares').forEach(input => {
+            const n = parseNum(input.value);
+            if (n !== null && !isNaN(n)) total += n;
+        });
+        const balance = Number(mappingState.view.currentBalance) || 0;
+        el.textContent = 'Total Mapped Shares: ' + total + ' / Current Balance: ' + balance;
+        el.className = 'hint sh-mapping-total' + (total === balance ? ' gain' : ' loss');
+    }
+
+    function renderMapping() {
+        const view = mappingState.view;
+        if (!view) {
+            clearMapping();
+            return;
+        }
+        byId('shMappingHint').style.display = 'none';
+        byId('shMappingBody').style.display = '';
+        const label = view.description || view.isin || '';
+        byId('shMappingStock').innerHTML = `<strong>${esc(label)}</strong>`
+            + (view.isin ? ` (${esc(view.isin)})` : '')
+            + ` &mdash; Current Balance: <strong>${esc(fmtInt(view.currentBalance) || '0')}</strong>`;
+        const accounts = view.dematAccounts || [];
+        const addBtn = byId('shAddInvestor');
+        const saveBtn = byId('shSaveMapping');
+        if (!accounts.length) {
+            byId('shMappingGrid').querySelector('tbody').innerHTML =
+                '<tr><td colspan="4" class="hint">No demat account configured. Go to Share Holding Configuration to add one.</td></tr>';
+            byId('shMappingTotal').textContent = '';
+            if (addBtn) addBtn.disabled = true;
+            if (saveBtn) saveBtn.disabled = true;
+            return;
+        }
+        if (addBtn) addBtn.disabled = false;
+        if (saveBtn) saveBtn.disabled = false;
+        renderMappingRows(view.rows || []);
+    }
+
+    async function loadMapping(id) {
+        const view = await Api.get('/api/shares/holdings/' + id + '/investor-mapping');
+        if (mappingState.holdingId !== id) return;
+        mappingState.view = view;
+        renderMapping();
+    }
+
+    async function selectRow(tr, reload) {
+        const tbody = byId('shGrid').querySelector('tbody');
+        tbody.querySelectorAll('tr.sh-selected').forEach(r => r.classList.remove('sh-selected'));
+        clearMappingError();
+        if (tr.dataset.draft === '1' || !tr.dataset.id) {
+            clearMapping();
+            const hint = byId('shMappingHint');
+            hint.textContent = 'Save the new stock first to map its investors.';
+            hint.style.display = '';
+            return;
+        }
+        tr.classList.add('sh-selected');
+        const id = Number(tr.dataset.id);
+        if (!reload && mappingState.holdingId === id && mappingState.view) {
+            return;
+        }
+        mappingState.holdingId = id;
+        await loadMapping(id);
+    }
+
+    function repopulateInvestors(tr) {
+        const accounts = (mappingState.view && mappingState.view.dematAccounts) || [];
+        const accountId = tr.querySelector('.shm-demat').value;
+        const account = accounts.find(a => String(a.id) === String(accountId));
+        const investors = account ? (account.investors || []) : [];
+        const primary = investors.find(i => i.primaryInvestor) || investors[0] || null;
+        tr.querySelector('.shm-investor').innerHTML = investors.map(i =>
+            `<option value="${i.id}"${primary && i.id === primary.id ? ' selected' : ''}>`
+            + `${esc(i.name)}${i.primaryInvestor ? ' (Primary)' : ''}</option>`).join('');
+    }
+
+    function addMappingRow() {
+        const accounts = (mappingState.view && mappingState.view.dematAccounts) || [];
+        if (!accounts.length) return;
+        const tbody = byId('shMappingGrid').querySelector('tbody');
+        const rows = Array.from(tbody.querySelectorAll('tr[data-map-row]'));
+        let accountId = rows.length ? rows[0].querySelector('.shm-demat').value
+            : ((accounts.find(a => a.primaryDemat) || accounts[0]).id);
+        const account = accounts.find(a => String(a.id) === String(accountId)) || accounts[0];
+        // Pick the first investor of this demat account not already in the panel.
+        const used = new Set();
+        rows.forEach(r => {
+            if (r.querySelector('.shm-demat').value === String(account.id)) {
+                used.add(r.querySelector('.shm-investor').value);
+            }
+        });
+        const investors = account.investors || [];
+        const free = investors.find(i => !used.has(String(i.id)))
+            || investors.find(i => i.primaryInvestor) || investors[0] || null;
+        tbody.insertAdjacentHTML('beforeend', mappingRowHtml({
+            dematAccountId: account.id,
+            investorId: free ? free.id : null,
+            blankShares: true
+        }, accounts));
+        updateMappingTotal();
+    }
+
+    async function saveMapping() {
+        clearMappingError();
+        const view = mappingState.view;
+        if (!view) return;
+        const tbody = byId('shMappingGrid').querySelector('tbody');
+        const trs = Array.from(tbody.querySelectorAll('tr[data-map-row]'));
+        if (!trs.length) {
+            showMappingError('Add at least one investor mapping.');
+            return;
+        }
+        const rows = [];
+        const seen = new Set();
+        let total = 0;
+        for (const tr of trs) {
+            const dematId = Number(tr.querySelector('.shm-demat').value);
+            const investorId = Number(tr.querySelector('.shm-investor').value);
+            if (!dematId) {
+                showMappingError('Demat Account Number is required.');
+                return;
+            }
+            if (!investorId) {
+                showMappingError('Investor Name is required.');
+                return;
+            }
+            const sharesField = tr.querySelector('.shm-shares');
+            const raw = (sharesField.value || '').trim();
+            if (raw === '') {
+                showMappingError('Number Of Shares is required.');
+                sharesField.focus();
+                return;
+            }
+            const shares = parseNum(raw);
+            if (shares === null || isNaN(shares)) {
+                showMappingError('Number Of Shares must be a number.');
+                sharesField.focus();
+                return;
+            }
+            if (!Number.isInteger(shares) || shares < 0) {
+                showMappingError('Number Of Shares must be a whole number.');
+                sharesField.focus();
+                return;
+            }
+            const key = dematId + ':' + investorId;
+            if (seen.has(key)) {
+                showMappingError('Each investor can be mapped only once for a demat account.');
+                return;
+            }
+            seen.add(key);
+            total += shares;
+            rows.push({ dematAccountId: dematId, investorId: investorId, shares: shares });
+        }
+        const balance = Number(view.currentBalance) || 0;
+        if (total !== balance) {
+            showMappingError('Total Number Of Shares (' + total
+                + ') must match Current Balance (' + balance + ') of the selected stock.');
+            return;
+        }
+        try {
+            const saved = await Api.put('/api/shares/holdings/' + view.holdingId + '/investor-mapping',
+                { rows: rows });
+            mappingState.view = saved;
+            renderMapping();
+            banner('Investor mapping saved.', false);
+        } catch (err) {
+            showMappingError(err.message);
+        }
+    }
+
     // --------------------------------------------------------------- setup --
 
     function setup() {
@@ -399,11 +660,23 @@
             if (!tr) return;
             if (e.target.closest('.sh-delete')) {
                 deleteRow(tr).catch(err => showGridError(err.message));
-            } else if (e.target.closest('.sh-accept')) {
-                resolvePending(tr, 'accept');
-            } else if (e.target.closest('.sh-reject')) {
-                resolvePending(tr, 'reject');
+                return;
             }
+            if (e.target.closest('.sh-accept')) {
+                resolvePending(tr, 'accept');
+                return;
+            }
+            if (e.target.closest('.sh-reject')) {
+                resolvePending(tr, 'reject');
+                return;
+            }
+            // SHARE_V3 c: selecting a record loads its Investor Mapping panel.
+            selectRow(tr).catch(err => {
+                showMappingError(err.message);
+                byId('shMappingHint').textContent = 'Select a stock in My Share Holdings to map its investors.';
+                byId('shMappingHint').style.display = '';
+                byId('shMappingBody').style.display = 'none';
+            });
         });
 
         byId('shSave').addEventListener('click', () => {
@@ -418,6 +691,41 @@
         if (filterEl) filterEl.addEventListener('input', refreshView);
         const zeroEl = byId('shIncludeZero');
         if (zeroEl) zeroEl.addEventListener('change', refreshView);
+
+        // SHARE_V3 b/e/f: Investor Mapping panel controls.
+        const mapBody = byId('shMappingGrid').querySelector('tbody');
+        mapBody.addEventListener('change', e => {
+            const tr = e.target.closest('tr');
+            if (!tr) return;
+            if (e.target.classList.contains('shm-demat')) {
+                repopulateInvestors(tr);
+                updateMappingTotal();
+            } else if (e.target.classList.contains('shm-shares')) {
+                e.target.value = (e.target.value || '').replace(/\D/g, '');
+                updateMappingTotal();
+            }
+        });
+        mapBody.addEventListener('input', e => {
+            if (!e.target.classList.contains('shm-shares')) return;
+            e.target.value = (e.target.value || '').replace(/\D/g, '');
+            updateMappingTotal();
+        });
+        mapBody.addEventListener('click', e => {
+            const button = e.target.closest('.shm-remove');
+            if (!button) return;
+            const tr = button.closest('tr');
+            const remaining = mapBody.querySelectorAll('tr[data-map-row]').length;
+            if (remaining <= 1) {
+                tr.querySelector('.shm-shares').value = '0';
+            } else {
+                tr.remove();
+            }
+            updateMappingTotal();
+        });
+        byId('shAddInvestor').addEventListener('click', addMappingRow);
+        byId('shSaveMapping').addEventListener('click', () => {
+            saveMapping().catch(err => showMappingError(err.message));
+        });
 
         load().catch(err => banner(err.message, true));
     }

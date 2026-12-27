@@ -1966,6 +1966,31 @@ table.sc-grid .sh-tick,
 table.sc-grid .sh-cross { padding: 3px 8px; font-size: 13px; font-weight: 700; line-height: 1; }
 table.sc-grid .sh-delete { padding: 4px 6px; font-size: 11px; }
 
+/* SHARE_V3: selected row and Investor Mapping panel. */
+table.sc-grid tr.sh-selected td { background: var(--color-primary-soft) !important; }
+table.sc-grid tr.sh-selected input { background: #fff; }
+.sh-mapping-stock { margin: 0 0 var(--space-2); font-size: 14px; }
+.sh-mapping-grid { min-width: 760px; }
+table.sc-grid .shm-shares { width: 130px; text-align: right; }
+.sh-mapping-total { margin: 0 0 var(--space-2); }
+.sh-mapping-total.gain { color: var(--color-pass); font-weight: 600; }
+.sh-mapping-total.loss { color: var(--color-fail); font-weight: 600; }
+.shc-investor-row input[type="text"] { width: 250px; }
+.shc-primary-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    margin: 0;
+    font-size: var(--fs-small);
+}
+.shc-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+}
+
 /* SHARE_V1 A.12/13: a record inserted or updated by a non-manual process. */
 table.sc-grid tr.sh-pending td { background: var(--color-info-soft) !important; }
 table.sc-grid tr.sh-pending input { background: #fff; }

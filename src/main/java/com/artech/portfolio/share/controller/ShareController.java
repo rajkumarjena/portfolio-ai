@@ -1,10 +1,14 @@
 package com.artech.portfolio.share.controller;
 
+import com.artech.portfolio.share.dto.ShareDematAccountRequest;
+import com.artech.portfolio.share.dto.ShareDematAccountView;
 import com.artech.portfolio.share.dto.ShareHoldingRequest;
 import com.artech.portfolio.share.dto.ShareHoldingUpdateRequest;
 import com.artech.portfolio.share.dto.ShareHoldingsView;
 import com.artech.portfolio.share.dto.ShareImportRowRequest;
 import com.artech.portfolio.share.dto.ShareImportRowView;
+import com.artech.portfolio.share.dto.ShareInvestorMappingRequest;
+import com.artech.portfolio.share.dto.ShareInvestorMappingView;
 import com.artech.portfolio.share.service.ShareService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -134,6 +138,31 @@ public class ShareController {
     @PostMapping("/import/reject-all")
     public List<ShareImportRowView> rejectAllImportRows() {
         return shareService.rejectAllImportRows();
+    }
+
+    /** SHARE_V3 5: saved demat account configurations for the client. */
+    @GetMapping("/demat-accounts")
+    public List<ShareDematAccountView> dematAccounts() {
+        return shareService.dematAccounts();
+    }
+
+    /** SHARE_V3 3-10: save one demat account with its investors. */
+    @PostMapping("/demat-accounts")
+    public ShareDematAccountView saveDematAccount(@RequestBody ShareDematAccountRequest request) {
+        return shareService.saveDematAccount(request);
+    }
+
+    /** SHARE_V3 a-c: Investor Mapping panel for the selected holding. */
+    @GetMapping("/holdings/{id}/investor-mapping")
+    public ShareInvestorMappingView investorMapping(@PathVariable Long id) {
+        return shareService.investorMapping(id);
+    }
+
+    /** SHARE_V3 d-f: save the Investor Mapping rows for the selected holding. */
+    @PutMapping("/holdings/{id}/investor-mapping")
+    public ShareInvestorMappingView saveInvestorMapping(@PathVariable Long id,
+                                                        @RequestBody ShareInvestorMappingRequest request) {
+        return shareService.saveInvestorMapping(id, request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

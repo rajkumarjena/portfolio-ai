@@ -1,10 +1,14 @@
 package com.artech.portfolio.share.service;
 
+import com.artech.portfolio.share.dto.ShareDematAccountRequest;
+import com.artech.portfolio.share.dto.ShareDematAccountView;
 import com.artech.portfolio.share.dto.ShareHoldingRequest;
 import com.artech.portfolio.share.dto.ShareHoldingUpdateRequest;
 import com.artech.portfolio.share.dto.ShareHoldingsView;
 import com.artech.portfolio.share.dto.ShareImportRowRequest;
 import com.artech.portfolio.share.dto.ShareImportRowView;
+import com.artech.portfolio.share.dto.ShareInvestorMappingRequest;
+import com.artech.portfolio.share.dto.ShareInvestorMappingView;
 
 import java.util.List;
 
@@ -42,4 +46,16 @@ public interface ShareService {
 
     /** SHARE_V2 E/F: removes every Import Entry Grid record at once. */
     List<ShareImportRowView> rejectAllImportRows();
+
+    /** SHARE_V3 5: saved demat accounts for Share Holding Configuration. */
+    List<ShareDematAccountView> dematAccounts();
+
+    /** SHARE_V3 3-10: save a demat account with its investors. */
+    ShareDematAccountView saveDematAccount(ShareDematAccountRequest request);
+
+    /** SHARE_V3 a-c: Investor Mapping panel for one My Share Holdings row. */
+    ShareInvestorMappingView investorMapping(Long holdingId);
+
+    /** SHARE_V3 d-f: save the Investor Mapping panel rows for one holding. */
+    ShareInvestorMappingView saveInvestorMapping(Long holdingId, ShareInvestorMappingRequest request);
 }

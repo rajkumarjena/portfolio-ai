@@ -125,10 +125,11 @@
                         </div>
                     </details>
 
-                    <!-- SHARE_V1 i: Shares holds only Import Share Price and My Share Holdings. -->
+                    <!-- SHARE_V1 i / SHARE_V3 2: Import Share Price, My Share Holdings and Share Holding Configuration. -->
                     <details class="nav-tree nav-subtree">
                         <summary class="nav-tree-parent"><i data-lucide="candlestick-chart"></i>Shares</summary>
                         <div class="nav-tree-children">
+                            <a th:href="@{/shares/share-holding-config.html}" class="nav-link"><i data-lucide="settings"></i>Share Holding Configuration</a>
                             <a th:href="@{/shares/import-share-price.html}" class="nav-link"><i data-lucide="file-up"></i>Import Share Price</a>
                             <a th:href="@{/shares/share-holdings.html}" class="nav-link"><i data-lucide="briefcase"></i>My Share Holdings</a>
                         </div>
