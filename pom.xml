@@ -63,11 +63,42 @@
         </dependency>
 
         <!-- SHARE_V1: OCR for the scanned CDSL holding statement (image-only PDF).
-             Tess4J wraps the Tesseract engine and bundles its language data. -->
+             JavaCPP Presets for Tesseract bundles the native Tesseract and
+             Leptonica libraries inside the jar, so no OS package is needed.
+             Version 5.2.0-1.5.8 needs only glibc 2.17 on Linux. -->
         <dependency>
-            <groupId>net.sourceforge.tess4j</groupId>
-            <artifactId>tess4j</artifactId>
-            <version>5.13.0</version>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>tesseract</artifactId>
+            <version>5.2.0-1.5.8</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>leptonica</artifactId>
+            <version>1.82.0-1.5.8</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>tesseract</artifactId>
+            <version>5.2.0-1.5.8</version>
+            <classifier>linux-x86_64</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>tesseract</artifactId>
+            <version>5.2.0-1.5.8</version>
+            <classifier>windows-x86_64</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>leptonica</artifactId>
+            <version>1.82.0-1.5.8</version>
+            <classifier>linux-x86_64</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>leptonica</artifactId>
+            <version>1.82.0-1.5.8</version>
+            <classifier>windows-x86_64</classifier>
         </dependency>
 
         <!-- Lombok -->
