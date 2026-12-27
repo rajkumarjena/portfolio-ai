@@ -9,7 +9,9 @@ import com.artech.portfolio.share.dto.ShareImportRowRequest;
 import com.artech.portfolio.share.dto.ShareImportRowView;
 import com.artech.portfolio.share.dto.ShareInvestorMappingRequest;
 import com.artech.portfolio.share.dto.ShareInvestorMappingView;
+import com.artech.portfolio.report.dto.InvestmentReportView;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /** SHARE_V1: My Share Holdings and Import Share Price for the signed-in client. */
@@ -53,9 +55,15 @@ public interface ShareService {
     /** SHARE_V3 3-10: save a demat account with its investors. */
     ShareDematAccountView saveDematAccount(ShareDematAccountRequest request);
 
+    /** SHARE_V4 #2: edit a saved demat account configuration. */
+    ShareDematAccountView updateDematAccount(Long accountId, ShareDematAccountRequest request);
+
     /** SHARE_V3 a-c: Investor Mapping panel for one My Share Holdings row. */
     ShareInvestorMappingView investorMapping(Long holdingId);
 
     /** SHARE_V3 d-f: save the Investor Mapping panel rows for one holding. */
     ShareInvestorMappingView saveInvestorMapping(Long holdingId, ShareInvestorMappingRequest request);
+
+    /** SHARE_V4 #5: Shares investment vs current value report. */
+    InvestmentReportView investmentReport(Long investorId, LocalDate from, LocalDate to);
 }

@@ -1,8 +1,6 @@
-// SHARE_V3 2-10: Share Holding Configuration screen.
-// Saves one demat account with its broker, investor names, notes and primary
-// flags. At least one investor name is required. One investor of the demat
-// account is primary, and one demat account of the client is primary. Saved
-// configurations show below the form, like Smallcase Setup.
+// SHARE_V3 2-10, SHARE_V4 #1/#2: Share Holding Configuration screen.
+// Investor names come from a drop-down of the signed-in client and mapped
+// family members. Saved configurations show below the form with an Edit button.
 (function () {
     'use strict';
 
@@ -11,7 +9,7 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-    const state = { accounts: [] };
+    const state = { accounts: [], options: [], editingId: null };
 
     function banner(text, error) {
         const el = byId('shcBanner');
@@ -22,23 +20,30 @@
         el.scrollIntoView({ block: 'nearest' });
     }
 
-    function addInvestorRow(focus, name, primary) {
+    function optionHtml(selectedId) {
+        const head = '<option value="">Select family member</option>';
+        return head + state.options.map(o =>
+            `<option value="${o.id}"${String(o.id) === String(selectedId) ? ' selected' : ''}>`
+            + `${esc(o.name)}</option>`).join('');
+    }
+
+    function addInvestorRow(focus, id, clientId, primary) {
         const list = byId('shcInvestorList');
         const row = document.createElement('div');
         row.className = 'sc-investor-row shc-investor-row';
-        row.innerHTML = '<input type="text" class="sc-investor-name shc-investor-name" maxlength="120" '
-            + 'placeholder="Investor name" aria-label="Investor name">'
+        if (id != null) {
+            row.dataset.id = String(id);
+        }
+        row.innerHTML = `<select class="shc-investor-client" aria-label="Investor name">${optionHtml(clientId)}</select>`
             + '<label class="shc-primary-label"><input type="radio" class="shc-investor-primary" '
             + 'name="shcPrimaryInvestor"> Primary</label>'
             + '<button type="button" class="danger small shc-remove-investor">Remove</button>';
-        row.querySelector('.shc-investor-name').value = name || '';
         const radio = row.querySelector('.shc-investor-primary');
-        const listEl = byId('shcInvestorList');
-        const anyChecked = listEl.querySelector('.shc-investor-primary:checked');
-        radio.checked = !!primary || (!anyChecked && !listEl.querySelector('.shc-investor-row'));
+        const anyChecked = list.querySelector('.shc-investor-primary:checked');
+        radio.checked = !!primary || (!anyChecked && !list.querySelector('.shc-investor-row'));
         list.appendChild(row);
         if (focus) {
-            row.querySelector('.shc-investor-name').focus();
+            row.querySelector('.shc-investor-client').focus();
         }
     }
 
@@ -46,7 +51,10 @@
         const form = byId('shcForm');
         form.reset();
         byId('shcInvestorList').innerHTML = '';
-        addInvestorRow(false, '', true);
+        addInvestorRow(false, null, '', true);
+        state.editingId = null;
+        byId('shcSubmit').innerHTML = '<i data-lucide="save"></i>Save Configuration';
+        byId('shcCancel').style.display = 'none';
         if (window.App && window.App.renderIcons) window.App.renderIcons();
     }
 
@@ -54,12 +62,13 @@
         const body = document.querySelector('#shcTable tbody');
         if (!body) return;
         if (!state.accounts.length) {
-            body.innerHTML = '<tr><td colspan="5" class="hint">No share holding configuration saved yet.</td></tr>';
+            body.innerHTML = '<tr><td colspan="6" class="hint">No share holding configuration saved yet.</td></tr>';
             return;
         }
         body.innerHTML = state.accounts.map(acc => {
             const investors = (acc.investors || []).map(inv =>
-                esc(inv.name) + (inv.primaryInvestor ? ' <strong>(Primary)</strong>' : '')
+                esc(inv.name || 'Unassigned')
+                + (inv.primaryInvestor ? ' <strong>(Primary)</strong>' : '')
             ).join(', ');
             return `<tr>
                 <td class="left">${esc(acc.brokerName || '-')}</td>
@@ -67,8 +76,36 @@
                 <td class="left">${investors || '-'}</td>
                 <td>${acc.primaryDemat ? 'Yes' : 'No'}</td>
                 <td class="left">${esc(acc.notes || '-')}</td>
+                <td><button type="button" class="small secondary shc-edit-account"
+                    data-id="${acc.id}">Edit</button></td>
             </tr>`;
         }).join('');
+    }
+
+    function editAccount(id) {
+        const acc = state.accounts.find(a => String(a.id) === String(id));
+        if (!acc) return;
+        state.editingId = acc.id;
+        byId('shcBroker').value = acc.brokerName || '';
+        byId('shcDemat').value = acc.dematAccountNumber || '';
+        byId('shcNotes').value = acc.notes || '';
+        byId('shcPrimaryDemat').checked = !!acc.primaryDemat;
+        byId('shcInvestorList').innerHTML = '';
+        (acc.investors || []).forEach(inv =>
+            addInvestorRow(false, inv.id, inv.clientId, inv.primaryInvestor));
+        if (!(acc.investors || []).length) {
+            addInvestorRow(false, null, '', true);
+        }
+        byId('shcSubmit').innerHTML = '<i data-lucide="save"></i>Update Configuration';
+        byId('shcCancel').style.display = '';
+        if (window.App && window.App.renderIcons) window.App.renderIcons();
+        byId('shcDemat').focus();
+        byId('shcForm').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    async function loadOptions() {
+        const list = await Api.get('/api/clients/family-options');
+        state.options = list || [];
     }
 
     async function loadAccounts() {
@@ -81,7 +118,6 @@
         const form = byId('shcForm');
         if (!form) return;
 
-        addInvestorRow(false, '', true);
         byId('shcAddInvestor').addEventListener('click', () => addInvestorRow(true));
 
         byId('shcInvestorList').addEventListener('click', e => {
@@ -90,7 +126,7 @@
             const list = byId('shcInvestorList');
             const rows = list.querySelectorAll('.shc-investor-row');
             if (rows.length <= 1) {
-                rows[0].querySelector('.shc-investor-name').value = '';
+                rows[0].querySelector('.shc-investor-client').value = '';
                 rows[0].querySelector('.shc-investor-primary').checked = true;
                 return;
             }
@@ -103,6 +139,20 @@
             }
         });
 
+        byId('shcCancel').addEventListener('click', () => {
+            resetForm();
+            banner('Edit cancelled.', false);
+        });
+
+        const table = byId('shcTable');
+        if (table) {
+            table.addEventListener('click', e => {
+                const button = e.target.closest('.shc-edit-account');
+                if (!button) return;
+                editAccount(button.dataset.id);
+            });
+        }
+
         form.addEventListener('submit', async e => {
             e.preventDefault();
             const dematInput = byId('shcDemat');
@@ -114,13 +164,23 @@
             }
             const rows = Array.from(byId('shcInvestorList').querySelectorAll('.shc-investor-row'));
             const investors = [];
+            const seen = new Set();
             let primaryFound = false;
             for (const row of rows) {
-                const name = row.querySelector('.shc-investor-name').value.trim();
-                if (!name) continue;
+                const clientId = row.querySelector('.shc-investor-client').value;
+                if (!clientId) continue;
+                if (seen.has(clientId)) {
+                    banner('Each investor must be unique.', true);
+                    return;
+                }
+                seen.add(clientId);
                 const primary = row.querySelector('.shc-investor-primary').checked;
                 if (primary) primaryFound = true;
-                investors.push({ name: name, primaryInvestor: primary });
+                investors.push({
+                    id: row.dataset.id ? Number(row.dataset.id) : null,
+                    clientId: Number(clientId),
+                    primaryInvestor: primary
+                });
             }
             if (!investors.length) {
                 banner('Investor Name is missing or not entered.', true);
@@ -138,8 +198,13 @@
                 investors: investors
             };
             try {
-                await Api.post('/api/shares/demat-accounts', data);
-                banner('Share holding configuration saved.', false);
+                if (state.editingId != null) {
+                    await Api.put('/api/shares/demat-accounts/' + state.editingId, data);
+                    banner('Share holding configuration updated.', false);
+                } else {
+                    await Api.post('/api/shares/demat-accounts', data);
+                    banner('Share holding configuration saved.', false);
+                }
                 resetForm();
                 dematInput.focus();
                 await loadAccounts();
@@ -148,7 +213,13 @@
             }
         });
 
-        loadAccounts().catch(err => banner(err.message, true));
+        Promise.all([loadOptions(), loadAccounts()])
+            .then(() => {
+                if (!byId('shcInvestorList').children.length) {
+                    addInvestorRow(false, null, '', true);
+                }
+            })
+            .catch(err => banner(err.message, true));
     }
 
     document.addEventListener('DOMContentLoaded', setup);

@@ -86,6 +86,9 @@ public class WebConfig implements WebMvcConfigurer {
         // SC_V3 #7: the Smallcase scheme setup screen.
         registry.addViewController("/smallcases/smallcase-setup.html")
                 .setViewName("smallcases/smallcase-setup");
+        // SHARE_V4 #5: Smallcase investment vs return report.
+        registry.addViewController("/smallcases/smallcase-investment-report.html")
+                .setViewName("smallcases/smallcase-investment-report");
 
         // SHARE_V1: Import Share Price and My Share Holdings.
         registry.addViewController("/shares/import-share-price.html")
@@ -95,6 +98,9 @@ public class WebConfig implements WebMvcConfigurer {
         // SHARE_V3 2: Share Holding Configuration screen.
         registry.addViewController("/shares/share-holding-config.html")
                 .setViewName("shares/share-holding-config");
+        // SHARE_V4 #5: Shares investment vs return report.
+        registry.addViewController("/shares/share-investment-report.html")
+                .setViewName("shares/share-investment-report");
 
         // MP_V1 #2/#6: Monthly Planner - earnings, spending and the cash-flow report.
         registry.addViewController("/planner/planner-earnings.html").setViewName("planner/planner-earnings");

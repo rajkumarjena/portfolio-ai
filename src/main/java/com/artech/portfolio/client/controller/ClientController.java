@@ -1,5 +1,6 @@
 package com.artech.portfolio.client.controller;
 
+import com.artech.portfolio.client.dto.ClientOptionView;
 import com.artech.portfolio.client.dto.ClientSearchResult;
 import com.artech.portfolio.client.entity.Client;
 import com.artech.portfolio.client.service.ClientService;
@@ -29,6 +30,12 @@ public class ClientController {
     @GetMapping
     public List<Client> getAllClients() {
         return clientService.getAllClients();
+    }
+
+    /** SHARE_V4 #1/#3: investor choices = signed-in client + mapped family members. */
+    @GetMapping("/family-options")
+    public List<ClientOptionView> familyOptions() {
+        return clientService.familyOptions();
     }
 
     @GetMapping("/{id}")

@@ -10,6 +10,7 @@ public class ShareInvestorMappingRowView {
     private Long dematAccountId;
     private String dematAccountNumber;
     private Long investorId;
+    private Long investorClientId;
     private String investorName;
     private BigDecimal shares;
 }

@@ -20,5 +20,14 @@ public interface ShareDematAccountRepository extends JpaRepository<ShareDematAcc
     long countByClientIdAndDematAccountNumberIgnoreCase(@Param("clientId") Long clientId,
                                                         @Param("dematAccountNumber") String dematAccountNumber);
 
+    @Query("select count(a) from ShareDematAccount a "
+            + "where a.client.id = :clientId "
+            + "and upper(a.dematAccountNumber) = upper(:dematAccountNumber) "
+            + "and a.id <> :excludeId")
+    long countByClientIdAndDematAccountNumberIgnoreCaseExcludingId(
+            @Param("clientId") Long clientId,
+            @Param("dematAccountNumber") String dematAccountNumber,
+            @Param("excludeId") Long excludeId);
+
     List<ShareDematAccount> findByClientIdAndPrimaryDematTrue(Long clientId);
 }

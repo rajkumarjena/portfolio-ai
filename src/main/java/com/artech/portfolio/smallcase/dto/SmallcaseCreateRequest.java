@@ -13,5 +13,5 @@ public class SmallcaseCreateRequest {
     private String brokerName;
     private String dematAccountNumber;
     private String notes;
-    private List<String> investors = new ArrayList<>();
+    private List<SmallcaseInvestorEdit> investors = new ArrayList<>();
 }

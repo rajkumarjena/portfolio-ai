@@ -2070,3 +2070,26 @@ table.sc-grid tr.sh-total-row td {
 }
 
 .sc-grid-actions button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* SHARE_V4 #5: investment vs return report pages (Smallcase and Shares). */
+.sc-investor-row select { width: 250px; }
+.shc-investor-row select { width: 250px; }
+.ir-period { margin: 0 0 var(--space-3); }
+.ir-table-scroll .ir-summary-table { min-width: 560px; }
+.ir-table-scroll .ir-detail-table { min-width: 720px; }
+.ir-page .amt.gain, .ir-page strong.gain { color: var(--color-pass); }
+.ir-page .amt.loss, .ir-page strong.loss { color: var(--color-fail); }
+.ir-page .sc-metric.red {
+    background: var(--color-fail-soft);
+    border-left-color: var(--color-fail);
+}
+@media (max-width: 700px) {
+    .sc-investor-row select { flex: 1 1 auto; width: auto; min-width: 0; }
+    .shc-investor-row select { flex: 1 1 auto; width: auto; min-width: 0; }
+    .ir-filters { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+    .ir-filters label { margin-bottom: -6px; }
+    .ir-filters input, .ir-filters select, .ir-filters button { width: 100%; }
+    .ir-metrics { grid-template-columns: 1fr 1fr; }
+    .ir-table-scroll .ir-summary-table { min-width: 520px; }
+    .ir-table-scroll .ir-detail-table { min-width: 680px; }
+}

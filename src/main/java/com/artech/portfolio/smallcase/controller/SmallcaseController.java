@@ -11,6 +11,7 @@ import com.artech.portfolio.smallcase.dto.SmallcaseTransactionRequest;
 import com.artech.portfolio.smallcase.dto.SmallcaseUpdateRequest;
 import com.artech.portfolio.smallcase.dto.SmallcaseValuationRequest;
 import com.artech.portfolio.smallcase.service.SmallcaseService;
+import com.artech.portfolio.report.dto.InvestmentReportView;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -73,6 +74,17 @@ public class SmallcaseController {
     public SmallcaseInvestorView addInvestor(@PathVariable Long id,
                                              @RequestBody SmallcaseInvestorRequest request) {
         return smallcaseService.addInvestor(id, request);
+    }
+
+    /** SHARE_V4 #5: Smallcase investment vs return report (all schemes). */
+    @GetMapping("/investment-report")
+    public InvestmentReportView investmentReport(
+            @RequestParam(required = false) Long investorId,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return smallcaseService.investmentReport(investorId, from, to);
     }
 
     @GetMapping("/{id}/report")
