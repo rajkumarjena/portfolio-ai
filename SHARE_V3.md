@@ -1,0 +1,19 @@
+1. please display both 'My Share Holdings' and 'Import Entry Grid' records in ascending order of 'ISIN Description' in page 'My Share Holdings' and 'Import Share Price' respectively page of Shares.
+2. Like smallcase setup UI, please create similar UI for Shares called 'Share Holding Configuration', it should be under 'Direct Equities' -> Shares -> 'Share Holding Configuration'
+3.  The attributes of 'Share Holding Configuration' are 'Broker Name', 'Demat Account Number', 'Investor Names'  and 'Notes'
+4. The 'Investor Names' can be multiple i.e. for 'Share Holding Configuration' can have multiple Invester for same demat account number. Note - the Demat account number is the primary key. it can be any string combination of charecters and numbers. the demat account number can have multiple investers.
+5. to shave the Configuration, there should be a submit button as well as the saved configuraiton should be displayed in below of the same page like 'Smallcase Setup'
+6. Minimum or atlest one Investor name needed for configuration else data should not be complete or save into database. it should give error as Investor Name is missing or not entered.
+7. in All of the Invester Names, one should be primary invester.so give an option in screen to mark an investor name as primary while configuring Investor names for Demat account number.
+8. Also, give a option in the screen to make a demat account as primary demat account for the client. I.e. user can have multiple demat account configured but in that one demat account would be primary only, so give an option while configurating Demant account.
+9. While user adding new Demat Account, if he mark the new Demat account as primary demat account then the demat account which marked as primary in past should be updated to non-primary demat account.
+10. Ensure one primary demat account of any client as well as a primary investor name of any demat account number.
+
+
+Enhancement Needed on 'My Share Holdings' page for Shares as below.
+a. Design a new panel in 'My Share Holdings' page called 'Investor Mapping'. It should be on the below of the 'My Share Holdings' grid and after 'Add and Save Changes' button row.
+b. The fields of 'Investor Mapping' panel are 'Demat Account Number',  'Investor Name', 'Number Of Shares'. and a button called 'Add Investor' Button and Save Button.
+c. By default any record added to the 'My Share Holdings' grid, it should be mapped to Primary Demat account. i.e. when when user select any record in 'My Share Holdings' grid, the 'Investor Mapping' panel should be populated, the Demat account number should be mapped to primary demat account number, Investor name should be primary investor name, 'Number Of Shares' value should be same as 'current Balance' value of the selected row for primary investor in the panel.
+d. Give edit option in 'Investor Mapping' panel to the user where he can change the demat account number for the selected record of the 'My Share Holdings' grid.
+e. Give an option to user to add investor name in 'Investor Mapping' panel i.e. same selected record in the 'My Share Holdings' grid can be mapped to multiple investor of the same demat account. Hence give option to add investeor and his number of shares. when user click Add invester button, then a new record should be added in panel for the demat account number and that record should have investor name dropdown button and number of shares text field which will accept only integers.
+f. the sum of all investor's 'Number Of Shares' should be match to 'Current Balance' of the selected record in 'My Share Holdings' grid else it should give error while saving the investor mapping modification.

@@ -2,17 +2,31 @@ package com.artech.portfolio.share.service.impl;
 
 import com.artech.portfolio.auth.service.CurrentUserService;
 import com.artech.portfolio.client.entity.Client;
+import com.artech.portfolio.share.dto.ShareDematAccountRequest;
+import com.artech.portfolio.share.dto.ShareDematAccountView;
+import com.artech.portfolio.share.dto.ShareDematInvestorRequest;
+import com.artech.portfolio.share.dto.ShareDematInvestorView;
 import com.artech.portfolio.share.dto.ShareHoldingRequest;
 import com.artech.portfolio.share.dto.ShareHoldingRowView;
 import com.artech.portfolio.share.dto.ShareHoldingUpdateRequest;
 import com.artech.portfolio.share.dto.ShareHoldingsView;
 import com.artech.portfolio.share.dto.ShareImportRowRequest;
 import com.artech.portfolio.share.dto.ShareImportRowView;
+import com.artech.portfolio.share.dto.ShareInvestorMappingRequest;
+import com.artech.portfolio.share.dto.ShareInvestorMappingRowRequest;
+import com.artech.portfolio.share.dto.ShareInvestorMappingRowView;
+import com.artech.portfolio.share.dto.ShareInvestorMappingView;
 import com.artech.portfolio.share.dto.ShareTotalsView;
+import com.artech.portfolio.share.entity.ShareDematAccount;
+import com.artech.portfolio.share.entity.ShareDematInvestor;
 import com.artech.portfolio.share.entity.ShareHolding;
+import com.artech.portfolio.share.entity.ShareHoldingInvestor;
 import com.artech.portfolio.share.entity.ShareImportRow;
 import com.artech.portfolio.share.parser.CdslHoldingParser;
 import com.artech.portfolio.share.parser.ParsedHolding;
+import com.artech.portfolio.share.repository.ShareDematAccountRepository;
+import com.artech.portfolio.share.repository.ShareDematInvestorRepository;
+import com.artech.portfolio.share.repository.ShareHoldingInvestorRepository;
 import com.artech.portfolio.share.repository.ShareHoldingRepository;
 import com.artech.portfolio.share.repository.ShareImportRowRepository;
 import com.artech.portfolio.share.service.ShareService;
@@ -24,6 +38,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -50,17 +65,26 @@ public class ShareServiceImpl implements ShareService {
 
     private final ShareHoldingRepository holdingRepository;
     private final ShareImportRowRepository importRowRepository;
+    private final ShareDematAccountRepository dematAccountRepository;
+    private final ShareDematInvestorRepository dematInvestorRepository;
+    private final ShareHoldingInvestorRepository holdingInvestorRepository;
     private final CdslHoldingParser parser;
     private final CurrentUserService currentUserService;
     private final Clock clock;
 
     public ShareServiceImpl(ShareHoldingRepository holdingRepository,
                             ShareImportRowRepository importRowRepository,
+                            ShareDematAccountRepository dematAccountRepository,
+                            ShareDematInvestorRepository dematInvestorRepository,
+                            ShareHoldingInvestorRepository holdingInvestorRepository,
                             CdslHoldingParser parser,
                             CurrentUserService currentUserService,
                             Clock clock) {
         this.holdingRepository = holdingRepository;
         this.importRowRepository = importRowRepository;
+        this.dematAccountRepository = dematAccountRepository;
+        this.dematInvestorRepository = dematInvestorRepository;
+        this.holdingInvestorRepository = holdingInvestorRepository;
         this.parser = parser;
         this.currentUserService = currentUserService;
         this.clock = clock;
@@ -98,7 +122,8 @@ public class ShareServiceImpl implements ShareService {
         Instant now = Instant.now(clock);
         holding.setCreatedAt(now);
         holding.setUpdatedAt(now);
-        holdingRepository.save(holding);
+        holding = holdingRepository.save(holding);
+        applyDefaultMapping(me.getId(), holding, now);
         return buildView(me.getId());
     }
 
@@ -151,6 +176,9 @@ public class ShareServiceImpl implements ShareService {
             }
         }
         holdingRepository.saveAll(toSave);
+        for (ShareHolding saved : toSave) {
+            applyDefaultMapping(me.getId(), saved, now);
+        }
         return buildView(me.getId());
     }
 
@@ -177,6 +205,7 @@ public class ShareServiceImpl implements ShareService {
     public ShareHoldingsView deleteHolding(Long holdingId) {
         Client me = currentUserService.requireClient();
         ShareHolding holding = owned(me.getId(), holdingId);
+        deleteMappings(holdingId);
         holdingRepository.delete(holding);
         return buildView(me.getId());
     }
@@ -201,6 +230,7 @@ public class ShareServiceImpl implements ShareService {
         Client me = currentUserService.requireClient();
         ShareHolding holding = owned(me.getId(), holdingId);
         if (PENDING_INSERT.equals(holding.getPendingType())) {
+            deleteMappings(holding.getId());
             holdingRepository.delete(holding);
         } else if (PENDING_UPDATE.equals(holding.getPendingType())) {
             holding.setDescription(holding.getPreviousDescription());
@@ -364,6 +394,178 @@ public class ShareServiceImpl implements ShareService {
         return importViews(me.getId());
     }
 
+    // --------------------------------------- Share Holding Configuration --
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ShareDematAccountView> dematAccounts() {
+        Client me = currentUserService.requireClient();
+        return dematAccountViews(me.getId());
+    }
+
+    /**
+     * SHARE_V3 3-10: saves one demat account with its investors. At least one
+     * investor name is required, exactly one investor is primary, and when
+     * the new account is primary the old primary account becomes non-primary.
+     */
+    @Override
+    @Transactional
+    public ShareDematAccountView saveDematAccount(ShareDematAccountRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Demat account details are required");
+        }
+        Client me = currentUserService.requireClient();
+        String dematNumber = trimToNull(request.getDematAccountNumber());
+        if (dematNumber == null) {
+            throw new IllegalArgumentException("Demat Account Number is required");
+        }
+        if (dematAccountRepository.countByClientIdAndDematAccountNumberIgnoreCase(
+                me.getId(), dematNumber) > 0) {
+            throw new IllegalArgumentException(
+                    "A configuration with this Demat Account Number already exists");
+        }
+        List<String> names = new ArrayList<>();
+        int primaryIndex = -1;
+        if (request.getInvestors() != null) {
+            for (ShareDematInvestorRequest investor : request.getInvestors()) {
+                if (investor == null) {
+                    continue;
+                }
+                String name = trimToNull(investor.getName());
+                if (name == null) {
+                    continue;
+                }
+                for (String existing : names) {
+                    if (existing.equalsIgnoreCase(name)) {
+                        throw new IllegalArgumentException(
+                                "Each investor name must be unique (" + name + ")");
+                    }
+                }
+                if (investor.isPrimaryInvestor() && primaryIndex < 0) {
+                    primaryIndex = names.size();
+                }
+                names.add(name);
+            }
+        }
+        if (names.isEmpty()) {
+            throw new IllegalArgumentException("Investor Name is missing or not entered");
+        }
+        if (primaryIndex < 0) {
+            primaryIndex = 0;
+        }
+        Instant now = Instant.now(clock);
+        boolean primaryDemat = request.isPrimaryDemat()
+                || dematAccountRepository.findByClientIdAndPrimaryDematTrue(me.getId()).isEmpty();
+        if (primaryDemat) {
+            for (ShareDematAccount other :
+                    dematAccountRepository.findByClientIdAndPrimaryDematTrue(me.getId())) {
+                other.setPrimaryDemat(false);
+                other.setUpdatedAt(now);
+                dematAccountRepository.save(other);
+            }
+        }
+        ShareDematAccount account = new ShareDematAccount();
+        account.setClient(me);
+        account.setBrokerName(trimToNull(request.getBrokerName()));
+        account.setDematAccountNumber(dematNumber);
+        account.setNotes(trimToNull(request.getNotes()));
+        account.setPrimaryDemat(primaryDemat);
+        account.setCreatedAt(now);
+        account.setUpdatedAt(now);
+        account = dematAccountRepository.save(account);
+        int order = 0;
+        for (int i = 0; i < names.size(); i++) {
+            ShareDematInvestor investor = new ShareDematInvestor();
+            investor.setDematAccount(account);
+            investor.setName(names.get(i));
+            investor.setPrimaryInvestor(i == primaryIndex);
+            investor.setSortOrder(order++);
+            dematInvestorRepository.save(investor);
+        }
+        return dematAccountView(account);
+    }
+
+    // ------------------------------------------------------ Investor Mapping --
+
+    @Override
+    @Transactional
+    public ShareInvestorMappingView investorMapping(Long holdingId) {
+        Client me = currentUserService.requireClient();
+        ShareHolding holding = owned(me.getId(), holdingId);
+        applyDefaultMapping(me.getId(), holding, Instant.now(clock));
+        return mappingView(me.getId(), holding);
+    }
+
+    /**
+     * SHARE_V3 d-f: replaces the Investor Mapping rows of one holding. The sum
+     * of all investor shares must equal the holding Current Balance.
+     */
+    @Override
+    @Transactional
+    public ShareInvestorMappingView saveInvestorMapping(Long holdingId,
+                                                        ShareInvestorMappingRequest request) {
+        Client me = currentUserService.requireClient();
+        ShareHolding holding = owned(me.getId(), holdingId);
+        List<ShareInvestorMappingRowRequest> rows = request == null || request.getRows() == null
+                ? List.of() : request.getRows();
+        List<ShareHoldingInvestor> toSave = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        BigDecimal total = BigDecimal.ZERO;
+        int order = 0;
+        for (ShareInvestorMappingRowRequest row : rows) {
+            if (row == null) {
+                continue;
+            }
+            if (row.getDematAccountId() == null) {
+                throw new IllegalArgumentException("Demat Account Number is required");
+            }
+            ShareDematAccount account = dematAccountRepository
+                    .findByIdAndClientId(row.getDematAccountId(), me.getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Demat account not found"));
+            if (row.getInvestorId() == null) {
+                throw new IllegalArgumentException("Investor Name is required");
+            }
+            ShareDematInvestor investor = dematInvestorRepository
+                    .findByIdAndDematAccount_Id(row.getInvestorId(), account.getId())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Investor not found in the selected demat account"));
+            BigDecimal shares = row.getShares();
+            if (shares == null) {
+                throw new IllegalArgumentException("Number Of Shares is required");
+            }
+            if (shares.signum() < 0) {
+                throw new IllegalArgumentException("Number Of Shares cannot be negative");
+            }
+            if (shares.stripTrailingZeros().scale() > 0) {
+                throw new IllegalArgumentException("Number Of Shares must be a whole number");
+            }
+            if (!seen.add(account.getId() + ":" + investor.getId())) {
+                throw new IllegalArgumentException(
+                        "Each investor can be mapped only once for a demat account ("
+                                + investor.getName() + ")");
+            }
+            total = total.add(shares);
+            ShareHoldingInvestor mapping = new ShareHoldingInvestor();
+            mapping.setHolding(holding);
+            mapping.setDematAccount(account);
+            mapping.setInvestor(investor);
+            mapping.setShares(shares.setScale(4, RoundingMode.HALF_UP));
+            mapping.setSortOrder(order++);
+            toSave.add(mapping);
+        }
+        if (toSave.isEmpty()) {
+            throw new IllegalArgumentException("Add at least one investor mapping");
+        }
+        BigDecimal balance = nz(holding.getCurrentBalance());
+        if (total.compareTo(balance) != 0) {
+            throw new IllegalArgumentException("Total Number Of Shares (" + plain(total)
+                    + ") must match Current Balance (" + plain(balance) + ")");
+        }
+        deleteMappings(holdingId);
+        holdingInvestorRepository.saveAll(toSave);
+        return mappingView(me.getId(), holding);
+    }
+
     // ------------------------------------------------------------- helpers --
 
     /**
@@ -389,7 +591,8 @@ public class ShareServiceImpl implements ShareService {
             holding.setPendingType(PENDING_INSERT);
             holding.setCreatedAt(now);
             holding.setUpdatedAt(now);
-            holdingRepository.save(holding);
+            holding = holdingRepository.save(holding);
+            applyDefaultMapping(clientId, holding, now);
         } else if (differs(holding, row)) {
             if (PENDING_INSERT.equals(holding.getPendingType())) {
                 // still a new stock waiting for review: keep it an INSERT
@@ -412,6 +615,7 @@ public class ShareServiceImpl implements ShareService {
             }
             holding.setUpdatedAt(now);
             holdingRepository.save(holding);
+            applyDefaultMapping(clientId, holding, now);
         }
     }
 
@@ -419,7 +623,13 @@ public class ShareServiceImpl implements ShareService {
         ShareHoldingsView view = new ShareHoldingsView();
         BigDecimal investment = BigDecimal.ZERO;
         BigDecimal currentValue = BigDecimal.ZERO;
-        for (ShareHolding holding : holdingRepository.findByClientIdOrderByIsinAscIdAsc(clientId)) {
+        // SHARE_V3 1: My Share Holdings grid shows rows in ascending ISIN Description order.
+        List<ShareHolding> holdings =
+                new ArrayList<>(holdingRepository.findByClientIdOrderByIsinAscIdAsc(clientId));
+        holdings.sort(Comparator
+                .comparing((ShareHolding h) -> lower(h.getDescription()))
+                .thenComparing(h -> lower(h.getIsin())));
+        for (ShareHolding holding : holdings) {
             ShareHoldingRowView row = holdingRow(holding);
             view.getRows().add(row);
             investment = investment.add(nz(row.getAvgBuyPrice()).multiply(nz(row.getCurrentBalance())));
@@ -467,8 +677,13 @@ public class ShareServiceImpl implements ShareService {
     }
 
     private static List<ShareImportRowView> toImportViews(List<ShareImportRow> rows) {
+        // SHARE_V3 1: Import Entry Grid shows rows in ascending ISIN Description order.
+        List<ShareImportRow> sorted = new ArrayList<>(rows);
+        sorted.sort(Comparator
+                .comparing((ShareImportRow r) -> lower(r.getDescription()))
+                .thenComparing(r -> lower(r.getIsin())));
         List<ShareImportRowView> views = new ArrayList<>();
-        for (ShareImportRow row : rows) {
+        for (ShareImportRow row : sorted) {
             ShareImportRowView view = new ShareImportRowView();
             view.setId(row.getId());
             view.setIsin(row.getIsin());
@@ -600,5 +815,135 @@ public class ShareServiceImpl implements ShareService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    // ------------------------------------- SHARE_V3 configuration helpers --
+
+    private List<ShareDematAccountView> dematAccountViews(Long clientId) {
+        List<ShareDematAccount> accounts =
+                new ArrayList<>(dematAccountRepository.findByClientIdOrderByIdAsc(clientId));
+        accounts.sort(Comparator
+                .comparing((ShareDematAccount a) -> !a.isPrimaryDemat())
+                .thenComparing(a -> lower(a.getDematAccountNumber())));
+        List<ShareDematAccountView> views = new ArrayList<>();
+        for (ShareDematAccount account : accounts) {
+            views.add(dematAccountView(account));
+        }
+        return views;
+    }
+
+    private ShareDematAccountView dematAccountView(ShareDematAccount account) {
+        ShareDematAccountView view = new ShareDematAccountView();
+        view.setId(account.getId());
+        view.setBrokerName(account.getBrokerName());
+        view.setDematAccountNumber(account.getDematAccountNumber());
+        view.setNotes(account.getNotes());
+        view.setPrimaryDemat(account.isPrimaryDemat());
+        for (ShareDematInvestor investor :
+                dematInvestorRepository.findByDematAccount_IdOrderBySortOrderAscIdAsc(account.getId())) {
+            ShareDematInvestorView investorView = new ShareDematInvestorView();
+            investorView.setId(investor.getId());
+            investorView.setName(investor.getName());
+            investorView.setPrimaryInvestor(investor.isPrimaryInvestor());
+            view.getInvestors().add(investorView);
+        }
+        return view;
+    }
+
+    private ShareDematAccount primaryDematAccount(Long clientId) {
+        List<ShareDematAccount> accounts =
+                dematAccountRepository.findByClientIdAndPrimaryDematTrue(clientId);
+        return accounts.isEmpty() ? null : accounts.get(0);
+    }
+
+    private ShareDematInvestor primaryInvestor(ShareDematAccount account) {
+        if (account == null) {
+            return null;
+        }
+        List<ShareDematInvestor> investors =
+                dematInvestorRepository.findByDematAccount_IdOrderBySortOrderAscIdAsc(account.getId());
+        for (ShareDematInvestor investor : investors) {
+            if (investor.isPrimaryInvestor()) {
+                return investor;
+            }
+        }
+        return investors.isEmpty() ? null : investors.get(0);
+    }
+
+    /**
+     * SHARE_V3 c: a holding without a mapping uses the primary demat account
+     * and its primary investor by default, with all shares mapped to it.
+     */
+    private void applyDefaultMapping(Long clientId, ShareHolding holding, Instant now) {
+        if (holding == null || holding.getId() == null) {
+            return;
+        }
+        if (!holdingInvestorRepository
+                .findByHolding_IdOrderBySortOrderAscIdAsc(holding.getId()).isEmpty()) {
+            return;
+        }
+        ShareDematAccount account = primaryDematAccount(clientId);
+        ShareDematInvestor investor = primaryInvestor(account);
+        if (account == null || investor == null) {
+            return;
+        }
+        ShareHoldingInvestor mapping = new ShareHoldingInvestor();
+        mapping.setHolding(holding);
+        mapping.setDematAccount(account);
+        mapping.setInvestor(investor);
+        mapping.setShares(nz(holding.getCurrentBalance()).setScale(4, RoundingMode.HALF_UP));
+        mapping.setSortOrder(0);
+        holdingInvestorRepository.save(mapping);
+    }
+
+    private void deleteMappings(Long holdingId) {
+        List<ShareHoldingInvestor> existing =
+                holdingInvestorRepository.findByHolding_IdOrderBySortOrderAscIdAsc(holdingId);
+        if (!existing.isEmpty()) {
+            holdingInvestorRepository.deleteAll(existing);
+        }
+    }
+
+    private ShareInvestorMappingView mappingView(Long clientId, ShareHolding holding) {
+        ShareInvestorMappingView view = new ShareInvestorMappingView();
+        view.setHoldingId(holding.getId());
+        view.setIsin(holding.getIsin());
+        view.setDescription(holding.getDescription());
+        view.setCurrentBalance(holding.getCurrentBalance());
+        view.setDematAccounts(dematAccountViews(clientId));
+        List<ShareHoldingInvestor> saved =
+                holdingInvestorRepository.findByHolding_IdOrderBySortOrderAscIdAsc(holding.getId());
+        if (saved.isEmpty()) {
+            ShareDematAccount account = primaryDematAccount(clientId);
+            ShareDematInvestor investor = primaryInvestor(account);
+            if (account != null && investor != null) {
+                ShareInvestorMappingRowView row = new ShareInvestorMappingRowView();
+                row.setDematAccountId(account.getId());
+                row.setDematAccountNumber(account.getDematAccountNumber());
+                row.setInvestorId(investor.getId());
+                row.setInvestorName(investor.getName());
+                row.setShares(holding.getCurrentBalance());
+                view.getRows().add(row);
+            }
+        } else {
+            for (ShareHoldingInvestor mapping : saved) {
+                ShareInvestorMappingRowView row = new ShareInvestorMappingRowView();
+                row.setDematAccountId(mapping.getDematAccount().getId());
+                row.setDematAccountNumber(mapping.getDematAccount().getDematAccountNumber());
+                row.setInvestorId(mapping.getInvestor().getId());
+                row.setInvestorName(mapping.getInvestor().getName());
+                row.setShares(mapping.getShares());
+                view.getRows().add(row);
+            }
+        }
+        return view;
+    }
+
+    private static String lower(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT);
+    }
+
+    private static String plain(BigDecimal value) {
+        return nz(value).stripTrailingZeros().toPlainString();
     }
 }

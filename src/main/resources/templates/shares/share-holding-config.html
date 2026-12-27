@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Share Holding Configuration', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content">
+    <h1>Share Holding Configuration</h1>
+
+    <div id="shcBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="form-container">
+        <div class="form-left">
+            <form id="shcForm" autocomplete="off">
+                <div>
+                    <label for="shcBroker">Broker Name</label>
+                    <input type="text" id="shcBroker" name="brokerName" maxlength="120"
+                           placeholder="Groww, Zerodha">
+                </div>
+                <div>
+                    <label for="shcDemat">Demat Account Number</label>
+                    <input type="text" id="shcDemat" name="dematAccountNumber" maxlength="120"
+                           placeholder="Demat account number" required>
+                    <p class="hint">Letters, numbers or both. The demat account number is the key
+                        for this client.</p>
+                </div>
+                <div>
+                    <label class="shc-check">
+                        <input type="checkbox" id="shcPrimaryDemat" name="primaryDemat">
+                        Mark as Primary Demat Account
+                    </label>
+                    <p class="hint">A client has one primary demat account. If you mark a new account
+                        as primary, the old primary account becomes non-primary.</p>
+                </div>
+                <div>
+                    <label>Investor Names</label>
+                    <div id="shcInvestorList" class="sc-investor-list"></div>
+                    <button type="button" id="shcAddInvestor" class="secondary small">
+                        <i data-lucide="plus"></i>Add Investor
+                    </button>
+                    <p class="hint">At least one investor name is required. Mark one investor as the
+                        primary investor for this demat account.</p>
+                </div>
+                <div>
+                    <label for="shcNotes">Notes</label>
+                    <textarea id="shcNotes" name="notes" maxlength="1000"></textarea>
+                </div>
+                <div class="sc-setup-actions">
+                    <button type="submit" id="shcSubmit" class="primary">
+                        <i data-lucide="save"></i>Save Configuration
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- SHARE_V3 5: saved configurations below the form, like Smallcase Setup. -->
+    <section class="sc-section sc-setup-list">
+        <h2>Saved Share Holding Configurations</h2>
+        <div class="table-scroll">
+            <table class="data-table" id="shcTable">
+                <thead>
+                <tr>
+                    <th>Broker Name</th>
+                    <th>Demat Account Number</th>
+                    <th>Investor Names</th>
+                    <th>Primary Demat Account</th>
+                    <th>Notes</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr><td colspan="5" class="hint">Loading saved configurations&hellip;</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/share-holding-config.js}"></script>
+</th:block>
+</body>
+</html>
