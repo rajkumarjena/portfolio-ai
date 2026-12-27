@@ -1,5 +1,6 @@
 package com.artech.portfolio.client.service;
 
+import com.artech.portfolio.client.dto.ClientOptionView;
 import com.artech.portfolio.client.dto.ClientSearchResult;
 import com.artech.portfolio.client.entity.Client;
 
@@ -25,4 +26,7 @@ public interface ClientService {
 
     /** BONDBP_V5 #4.d "Delete": de-associate a family member added earlier. */
     Client removeFamilyMember(Long clientId, Long memberClientId);
+
+    /** SHARE_V4 #1/#3: the signed-in client plus all mapped family members. */
+    List<ClientOptionView> familyOptions();
 }

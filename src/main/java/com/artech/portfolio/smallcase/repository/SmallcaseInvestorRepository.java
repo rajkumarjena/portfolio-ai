@@ -11,6 +11,4 @@ public interface SmallcaseInvestorRepository extends JpaRepository<SmallcaseInve
     List<SmallcaseInvestor> findBySmallcase_IdOrderBySortOrderAscIdAsc(Long smallcaseId);
 
     Optional<SmallcaseInvestor> findByIdAndSmallcase_Id(Long id, Long smallcaseId);
-
-    boolean existsBySmallcase_IdAndNameIgnoreCase(Long smallcaseId, String name);
 }

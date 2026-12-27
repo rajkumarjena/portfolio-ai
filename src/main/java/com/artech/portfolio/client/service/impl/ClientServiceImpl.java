@@ -1,6 +1,7 @@
 package com.artech.portfolio.client.service.impl;
 
 import com.artech.portfolio.auth.service.CurrentUserService;
+import com.artech.portfolio.client.dto.ClientOptionView;
 import com.artech.portfolio.client.dto.ClientSearchResult;
 import com.artech.portfolio.client.entity.Client;
 import com.artech.portfolio.client.entity.ClientFamilyMember;
@@ -8,10 +9,14 @@ import com.artech.portfolio.client.repository.ClientRepository;
 import com.artech.portfolio.client.service.ClientService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class ClientServiceImpl implements ClientService {
@@ -163,6 +168,40 @@ public class ClientServiceImpl implements ClientService {
                         "Client " + memberClientId + " is not a family member of " + owner.getName()));
         owner.getFamilyMembers().remove(link); // orphanRemoval deletes the row
         return clientRepository.save(owner);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ClientOptionView> familyOptions() {
+        Client me = currentUserService.requireClient();
+        List<ClientOptionView> options = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        addOption(options, seen, me);
+        List<Client> members = new ArrayList<>();
+        if (me.getFamilyMembers() != null) {
+            for (ClientFamilyMember link : me.getFamilyMembers()) {
+                if (link != null && link.getMember() != null) {
+                    members.add(link.getMember());
+                }
+            }
+        }
+        members.sort(Comparator.comparing(
+                c -> c.getName() == null ? "" : c.getName(), String.CASE_INSENSITIVE_ORDER));
+        for (Client member : members) {
+            addOption(options, seen, member);
+        }
+        return options;
+    }
+
+    private static void addOption(List<ClientOptionView> options, Set<Long> seen, Client client) {
+        if (client == null || client.getId() == null || !seen.add(client.getId())) {
+            return;
+        }
+        ClientOptionView option = new ClientOptionView();
+        option.setId(client.getId());
+        option.setName(client.getName() != null && !client.getName().isBlank()
+                ? client.getName() : client.getPan());
+        options.add(option);
     }
 
     private ClientSearchResult toSearchResult(Client client) {

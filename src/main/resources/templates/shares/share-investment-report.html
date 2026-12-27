@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Share Investment Report', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content ir-page"
+      data-endpoint="/api/shares/investment-report" data-ir-page>
+    <h1>Share Investment Report</h1>
+
+    <div id="irBanner" class="status-banner" style="display:none;"></div>
+
+    <div class="filter-section ir-filters">
+        <label for="irInvestor">Investor</label>
+        <select id="irInvestor" aria-label="Investor">
+            <option value="">All Investors</option>
+        </select>
+        <label for="irFrom">From</label>
+        <input type="date" id="irFrom" aria-label="From date">
+        <label for="irTo">To</label>
+        <input type="date" id="irTo" aria-label="To date">
+        <button type="button" class="primary" id="irApply">
+            <i data-lucide="filter"></i>Apply Filter
+        </button>
+        <button type="button" class="secondary" id="irReset">Reset</button>
+    </div>
+
+    <p id="irPeriod" class="hint ir-period"></p>
+    <p class="hint">The date filter uses the date each stock was added to My Share Holdings.
+        Current Value is the return: market value at the latest closing price.</p>
+
+    <section class="sc-section">
+        <div class="sc-metrics ir-metrics">
+            <div class="sc-metric">
+                <span>Total Investment</span>
+                <strong id="irTotalInvestment">0.00</strong>
+            </div>
+            <div class="sc-metric green">
+                <span>Current Value (Return)</span>
+                <strong id="irCurrentValue">0.00</strong>
+            </div>
+            <div class="sc-metric" id="irReturnCard">
+                <span>Gain / Loss</span>
+                <strong id="irTotalReturn">0.00</strong>
+            </div>
+            <div class="sc-metric" id="irPctCard">
+                <span>Return %</span>
+                <strong id="irReturnPct">0.00%</strong>
+            </div>
+        </div>
+    </section>
+
+    <section class="sc-section">
+        <div class="sc-section-head">
+            <h2>By Investor</h2>
+            <span class="hint">Investment vs current value</span>
+        </div>
+        <div class="table-scroll ir-table-scroll">
+            <table class="data-table ir-summary-table" id="irInvestorTable">
+                <thead>
+                <tr>
+                    <th>Investor</th>
+                    <th class="amt">Investment</th>
+                    <th class="amt">Current Value</th>
+                    <th class="amt">Return</th>
+                    <th class="amt">Return %</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="sc-section">
+        <div class="sc-section-head">
+            <h2>Investment Details</h2>
+            <span class="hint" id="irRowCount"></span>
+        </div>
+        <div class="table-scroll ir-table-scroll">
+            <table class="data-table ir-detail-table" id="irDetailTable">
+                <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Stock</th>
+                    <th>ISIN</th>
+                    <th>Investor</th>
+                    <th class="amt">Investment</th>
+                    <th class="amt">Current Value</th>
+                    <th class="amt">Return</th>
+                    <th class="amt">Return %</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/investment-report.js}"></script>
+</th:block>
+</body>
+</html>

@@ -10,6 +10,7 @@ import com.artech.portfolio.smallcase.dto.SmallcaseRowView;
 import com.artech.portfolio.smallcase.dto.SmallcaseTransactionRequest;
 import com.artech.portfolio.smallcase.dto.SmallcaseUpdateRequest;
 import com.artech.portfolio.smallcase.dto.SmallcaseValuationRequest;
+import com.artech.portfolio.report.dto.InvestmentReportView;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -42,4 +43,7 @@ public interface SmallcaseService {
     SmallcaseReportView saveCurrentReturns(Long smallcaseId, SmallcaseRealizedRequest request);
 
     byte[] excel(Long smallcaseId, LocalDate asOf);
+
+    /** SHARE_V4 #5: investment vs current value report, filtered by investor and date range. */
+    InvestmentReportView investmentReport(Long investorId, LocalDate from, LocalDate to);
 }

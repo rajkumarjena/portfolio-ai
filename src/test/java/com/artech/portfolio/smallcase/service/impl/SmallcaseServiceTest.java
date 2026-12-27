@@ -76,9 +76,12 @@ class SmallcaseServiceTest {
         smallcase.setId(5L);
         smallcase.setName("Flagship");
         smallcase.setClient(me);
+        Client rajClient = new Client();
+        rajClient.setId(8L);
+        rajClient.setName("Raj");
         raj = new SmallcaseInvestor();
         raj.setId(7L);
-        raj.setName("Raj");
+        raj.setClient(rajClient);
         raj.setSmallcase(smallcase);
 
         when(smallcaseRepository.findByIdAndClientId(5L, 1L)).thenReturn(Optional.of(smallcase));

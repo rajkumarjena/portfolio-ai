@@ -36,8 +36,9 @@
                     <button type="button" id="shcAddInvestor" class="secondary small">
                         <i data-lucide="plus"></i>Add Investor
                     </button>
-                    <p class="hint">At least one investor name is required. Mark one investor as the
-                        primary investor for this demat account.</p>
+                    <p class="hint">Select each investor from your family members.
+                        At least one investor is required. Mark one investor as the primary
+                        investor for this demat account.</p>
                 </div>
                 <div>
                     <label for="shcNotes">Notes</label>
@@ -47,12 +48,15 @@
                     <button type="submit" id="shcSubmit" class="primary">
                         <i data-lucide="save"></i>Save Configuration
                     </button>
+                    <button type="button" id="shcCancel" class="secondary" style="display:none;">
+                        Cancel Edit
+                    </button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- SHARE_V3 5: saved configurations below the form, like Smallcase Setup. -->
+    <!-- SHARE_V3 5 / SHARE_V4 #2: saved configurations below the form, with Edit. -->
     <section class="sc-section sc-setup-list">
         <h2>Saved Share Holding Configurations</h2>
         <div class="table-scroll">
@@ -64,10 +68,11 @@
                     <th>Investor Names</th>
                     <th>Primary Demat Account</th>
                     <th>Notes</th>
+                    <th>Action</th>
                 </tr>
                 </thead>
                 <tbody>
-                <tr><td colspan="5" class="hint">Loading saved configurations&hellip;</td></tr>
+                <tr><td colspan="6" class="hint">Loading saved configurations&hellip;</td></tr>
                 </tbody>
             </table>
         </div>

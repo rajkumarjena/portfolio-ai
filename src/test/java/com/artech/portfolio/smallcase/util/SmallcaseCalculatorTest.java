@@ -1,5 +1,6 @@
 package com.artech.portfolio.smallcase.util;
 
+import com.artech.portfolio.client.entity.Client;
 import com.artech.portfolio.smallcase.dto.SmallcaseInvestorSummaryView;
 import com.artech.portfolio.smallcase.dto.SmallcaseReportView;
 import com.artech.portfolio.smallcase.dto.SmallcaseRowView;
@@ -127,9 +128,12 @@ class SmallcaseCalculatorTest {
     }
 
     private static SmallcaseInvestor investor(Long id, String name) {
+        Client client = new Client();
+        client.setId(id);
+        client.setName(name);
         SmallcaseInvestor investor = new SmallcaseInvestor();
         investor.setId(id);
-        investor.setName(name);
+        investor.setClient(client);
         return investor;
     }
 

@@ -10,6 +10,8 @@ import com.artech.portfolio.share.dto.ShareImportRowView;
 import com.artech.portfolio.share.dto.ShareInvestorMappingRequest;
 import com.artech.portfolio.share.dto.ShareInvestorMappingView;
 import com.artech.portfolio.share.service.ShareService;
+import com.artech.portfolio.report.dto.InvestmentReportView;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -150,6 +153,24 @@ public class ShareController {
     @PostMapping("/demat-accounts")
     public ShareDematAccountView saveDematAccount(@RequestBody ShareDematAccountRequest request) {
         return shareService.saveDematAccount(request);
+    }
+
+    /** SHARE_V4 #2: edit one saved demat account configuration. */
+    @PutMapping("/demat-accounts/{id}")
+    public ShareDematAccountView updateDematAccount(
+            @PathVariable Long id, @RequestBody ShareDematAccountRequest request) {
+        return shareService.updateDematAccount(id, request);
+    }
+
+    /** SHARE_V4 #5: Shares investment vs return report. */
+    @GetMapping("/investment-report")
+    public InvestmentReportView investmentReport(
+            @RequestParam(required = false) Long investorId,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return shareService.investmentReport(investorId, from, to);
     }
 
     /** SHARE_V3 a-c: Investor Mapping panel for the selected holding. */

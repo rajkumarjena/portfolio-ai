@@ -1,7 +1,9 @@
 package com.artech.portfolio.smallcase.service.impl;
 
 import com.artech.portfolio.auth.service.CurrentUserService;
+import com.artech.portfolio.client.dto.ClientOptionView;
 import com.artech.portfolio.client.entity.Client;
+import com.artech.portfolio.client.util.FamilyClients;
 import com.artech.portfolio.smallcase.dto.SmallcaseCreateRequest;
 import com.artech.portfolio.smallcase.dto.SmallcaseHeaderView;
 import com.artech.portfolio.smallcase.dto.SmallcaseInvestorRequest;
@@ -30,6 +32,9 @@ import com.artech.portfolio.smallcase.service.SmallcaseService;
 import com.artech.portfolio.smallcase.util.SmallcaseCalculator;
 import com.artech.portfolio.smallcase.util.SmallcaseInvestmentType;
 import com.artech.portfolio.smallcase.util.SmallcaseRules;
+import com.artech.portfolio.report.dto.InvestmentReportRowView;
+import com.artech.portfolio.report.dto.InvestmentReportView;
+import com.artech.portfolio.report.util.InvestmentReportCalculator;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -45,7 +50,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * SC_V1: one consolidated smallcase page for the signed-in client. Every
@@ -118,28 +128,20 @@ public class SmallcaseServiceImpl implements SmallcaseService {
         smallcase = smallcaseRepository.save(smallcase);
 
         if (request.getInvestors() != null) {
+            Map<Long, Client> family = FamilyClients.options(me);
+            Set<Long> seen = new HashSet<>();
             int order = 0;
-            for (String raw : request.getInvestors()) {
-                String investorName = trimToNull(raw);
-                if (investorName == null) {
+            for (SmallcaseInvestorEdit edit : request.getInvestors()) {
+                if (edit == null || edit.getClientId() == null) {
                     continue;
                 }
-                boolean duplicate = false;
-                for (SmallcaseInvestor existing :
-                        investorRepository.findBySmallcase_IdOrderBySortOrderAscIdAsc(
-                                smallcase.getId())) {
-                    if (existing.getName() != null
-                            && existing.getName().equalsIgnoreCase(investorName)) {
-                        duplicate = true;
-                        break;
-                    }
-                }
-                if (duplicate) {
-                    continue;
+                Client investorClient = FamilyClients.require(family, edit.getClientId());
+                if (!seen.add(investorClient.getId())) {
+                    throw new IllegalArgumentException("Each investor must be unique");
                 }
                 SmallcaseInvestor investor = new SmallcaseInvestor();
                 investor.setSmallcase(smallcase);
-                investor.setName(investorName);
+                investor.setClient(investorClient);
                 investor.setSortOrder(order++);
                 investorRepository.save(investor);
             }
@@ -170,43 +172,22 @@ public class SmallcaseServiceImpl implements SmallcaseService {
         smallcase.setNotes(trimToNull(request.getNotes()));
         smallcase = smallcaseRepository.save(smallcase);
 
+        Client me = currentUserService.requireClient();
+        Map<Long, Client> family = FamilyClients.options(me);
         List<SmallcaseInvestorEdit> edits = request.getInvestors() == null
                 ? List.of() : request.getInvestors();
         List<SmallcaseInvestor> existing =
                 new ArrayList<>(investorRepository
                         .findBySmallcase_IdOrderBySortOrderAscIdAsc(smallcaseId));
-        List<SmallcaseInvestor> kept = new ArrayList<>();
-        for (SmallcaseInvestorEdit edit : edits) {
-            if (edit == null || edit.getId() == null) {
-                continue;
-            }
-            for (SmallcaseInvestor investor : existing) {
-                if (investor.getId().equals(edit.getId()) && !kept.contains(investor)) {
-                    kept.add(investor);
-                    String newName = trimToNull(edit.getName());
-                    if (newName != null) {
-                        investor.setName(newName);
-                    }
-                    break;
-                }
-            }
-        }
-        // Investors removed from the form: delete only when no transaction uses
-        // them, so past entries keep their investor name.
-        for (SmallcaseInvestor investor : existing) {
-            if (!kept.contains(investor)
-                    && !transactionRepository.existsByInvestor_Id(investor.getId())) {
-                investorRepository.delete(investor);
-            }
-        }
         List<SmallcaseInvestor> ordered = new ArrayList<>();
+        Set<Long> usedClientIds = new HashSet<>();
         for (SmallcaseInvestorEdit edit : edits) {
-            if (edit == null) {
+            if (edit == null || edit.getClientId() == null) {
                 continue;
             }
-            String investorName = trimToNull(edit.getName());
-            if (investorName == null) {
-                continue;
+            Client investorClient = FamilyClients.require(family, edit.getClientId());
+            if (!usedClientIds.add(investorClient.getId())) {
+                throw new IllegalArgumentException("Each investor must be unique");
             }
             SmallcaseInvestor found = null;
             if (edit.getId() != null) {
@@ -218,39 +199,27 @@ public class SmallcaseServiceImpl implements SmallcaseService {
                 }
             }
             if (found == null) {
-                boolean duplicate = false;
                 for (SmallcaseInvestor investor : existing) {
-                    if (investor.getName() != null
-                            && investor.getName().equalsIgnoreCase(investorName)
-                            && !ordered.contains(investor)) {
-                        duplicate = true;
+                    if (!ordered.contains(investor)
+                            && investorClient.getId().equals(investor.getClientId())) {
+                        found = investor;
                         break;
                     }
                 }
-                for (SmallcaseInvestor investor : ordered) {
-                    if (investor.getName() != null
-                            && investor.getName().equalsIgnoreCase(investorName)) {
-                        duplicate = true;
-                        break;
-                    }
-                }
-                if (duplicate) {
-                    continue;
-                }
+            }
+            if (found == null) {
                 found = new SmallcaseInvestor();
                 found.setSmallcase(smallcase);
-                found.setName(investorName);
             }
-            boolean duplicateInOrdered = false;
-            for (SmallcaseInvestor investor : ordered) {
-                if (investor.getName() != null
-                        && investor.getName().equalsIgnoreCase(found.getName())) {
-                    duplicateInOrdered = true;
-                    break;
-                }
-            }
-            if (!duplicateInOrdered) {
-                ordered.add(found);
+            found.setClient(investorClient);
+            ordered.add(found);
+        }
+        // Investors removed from the form: delete only when no transaction uses
+        // them, so past entries keep their investor reference.
+        for (SmallcaseInvestor investor : existing) {
+            if (!ordered.contains(investor)
+                    && transactionRepository.countByInvestorId(investor.getId()) == 0) {
+                investorRepository.delete(investor);
             }
         }
         int order = 0;
@@ -272,22 +241,25 @@ public class SmallcaseServiceImpl implements SmallcaseService {
     @Transactional
     public SmallcaseInvestorView addInvestor(Long smallcaseId, SmallcaseInvestorRequest request) {
         Smallcase smallcase = owned(smallcaseId);
-        String name = request == null ? null : trimToNull(request.getName());
-        if (name == null) {
-            throw new IllegalArgumentException("Investor name is required");
-        }
-        if (investorRepository.existsBySmallcase_IdAndNameIgnoreCase(smallcaseId, name)) {
-            throw new IllegalArgumentException("Investor already exists");
-        }
+        Client me = currentUserService.requireClient();
+        Map<Long, Client> family = FamilyClients.options(me);
+        Client investorClient = FamilyClients.require(family,
+                request == null ? null : request.getClientId());
         List<SmallcaseInvestor> existing =
                 investorRepository.findBySmallcase_IdOrderBySortOrderAscIdAsc(smallcaseId);
+        for (SmallcaseInvestor current : existing) {
+            if (investorClient.getId().equals(current.getClientId())) {
+                throw new IllegalArgumentException("Investor already exists");
+            }
+        }
         SmallcaseInvestor investor = new SmallcaseInvestor();
         investor.setSmallcase(smallcase);
-        investor.setName(name);
+        investor.setClient(investorClient);
         investor.setSortOrder(existing.size());
         investor = investorRepository.save(investor);
         SmallcaseInvestorView view = new SmallcaseInvestorView();
         view.setId(investor.getId());
+        view.setClientId(investor.getClientId());
         view.setName(investor.getName());
         return view;
     }
@@ -401,6 +373,115 @@ public class SmallcaseServiceImpl implements SmallcaseService {
         smallcase.setCurrentReturns(money(request.getAmount()));
         smallcaseRepository.save(smallcase);
         return buildReport(smallcase, date);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public InvestmentReportView investmentReport(Long investorId, LocalDate from, LocalDate to) {
+        Client me = currentUserService.requireClient();
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("From date cannot be after To date");
+        }
+        Map<Long, Client> family = FamilyClients.options(me);
+        if (investorId != null && !family.containsKey(investorId)) {
+            throw new IllegalArgumentException("Investor not found");
+        }
+        LocalDate asOf = to == null ? LocalDate.now(clock) : to;
+        InvestmentReportView view = new InvestmentReportView();
+        view.setFrom(from);
+        view.setTo(to);
+        view.setInvestorId(investorId);
+        view.setInvestorName(investorId == null ? "All Investors"
+                : FamilyClients.name(family, investorId, null));
+        for (Client client : family.values()) {
+            ClientOptionView option = new ClientOptionView();
+            option.setId(client.getId());
+            option.setName(client.getName());
+            view.getInvestors().add(option);
+        }
+        List<InvestmentReportRowView> rows = new ArrayList<>();
+        for (Smallcase smallcase :
+                smallcaseRepository.findByClientIdOrderByNameAscIdAsc(me.getId())) {
+            String schemeName = trimToNull(smallcase.getName()) == null
+                    ? "Smallcase" : smallcase.getName();
+            String details = trimToNull(smallcase.getCompanyName()) != null
+                    ? smallcase.getCompanyName() : trimToNull(smallcase.getBrokerName());
+            List<SmallcaseInvestor> investors =
+                    investorRepository.findBySmallcase_IdOrderBySortOrderAscIdAsc(smallcase.getId());
+            List<SmallcaseTransaction> txs = transactionRepository
+                    .findBySmallcase_IdAndDeletedFalseOrderByInvestmentDateAscIdAsc(smallcase.getId());
+            SmallcaseReportView report = SmallcaseCalculator.build(smallcase.getId(),
+                    smallcase.getName(), investors, txs, smallcase.getRealizedReturns(),
+                    smallcase.getCurrentReturns(), asOf);
+            Map<Long, BigDecimal> summaryValue = new HashMap<>();
+            for (SmallcaseInvestorSummaryView summary : report.getInvestorSummary()) {
+                summaryValue.put(summary.getInvestorId(), InvestmentReportCalculator.nz(summary.getCurrentValue()));
+            }
+            Map<Long, BigDecimal> valuationValue = new HashMap<>();
+            for (SmallcaseValuation valuation : valuationRepository
+                    .findBySmallcase_IdOrderByAsOfDateDescIdDesc(smallcase.getId())) {
+                Long invId = valuation.getInvestor() == null
+                        ? null : valuation.getInvestor().getId();
+                if (invId == null || valuation.getAsOfDate() == null
+                        || valuation.getAsOfDate().isAfter(asOf)) {
+                    continue;
+                }
+                valuationValue.putIfAbsent(invId, InvestmentReportCalculator.nz(valuation.getMarketValue()));
+            }
+            for (SmallcaseInvestor investor : investors) {
+                Long invClientId = investor.getClientId();
+                if (investorId != null && !investorId.equals(invClientId)) {
+                    continue;
+                }
+                BigDecimal periodInvestment = BigDecimal.ZERO;
+                BigDecimal totalUpToTo = BigDecimal.ZERO;
+                LocalDate latestDate = null;
+                for (SmallcaseTransaction tx : txs) {
+                    if (!isInvestmentTransaction(tx) || tx.getInvestor() == null
+                            || tx.getInvestor().getId() == null
+                            || !tx.getInvestor().getId().equals(investor.getId())) {
+                        continue;
+                    }
+                    LocalDate date = tx.getInvestmentDate();
+                    BigDecimal cost = actualCost(tx);
+                    if (date == null || !date.isAfter(asOf)) {
+                        totalUpToTo = totalUpToTo.add(cost);
+                    }
+                    if (from != null && (date == null || date.isBefore(from))) {
+                        continue;
+                    }
+                    if (to != null && date != null && date.isAfter(to)) {
+                        continue;
+                    }
+                    periodInvestment = periodInvestment.add(cost);
+                    if (date != null && (latestDate == null || date.isAfter(latestDate))) {
+                        latestDate = date;
+                    }
+                }
+                periodInvestment = InvestmentReportCalculator.nz(periodInvestment);
+                totalUpToTo = InvestmentReportCalculator.nz(totalUpToTo);
+                if (periodInvestment.signum() == 0) {
+                    continue;
+                }
+                BigDecimal fullValue = valuationValue.containsKey(investor.getId())
+                        ? valuationValue.get(investor.getId())
+                        : summaryValue.getOrDefault(investor.getId(), BigDecimal.ZERO);
+                BigDecimal allocated = totalUpToTo.signum() == 0 ? fullValue
+                        : fullValue.multiply(periodInvestment)
+                        .divide(totalUpToTo, 2, RoundingMode.HALF_UP);
+                rows.add(InvestmentReportCalculator.row(latestDate, schemeName, details,
+                        invClientId, FamilyClients.name(family, invClientId, investor.getName()),
+                        periodInvestment, allocated));
+            }
+        }
+        rows.sort(Comparator
+                .comparing((InvestmentReportRowView r) -> r.getDate(),
+                        Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(r -> lower(r.getName()))
+                .thenComparing(r -> lower(r.getInvestorName())));
+        view.setRows(rows);
+        InvestmentReportCalculator.summarize(view);
+        return view;
     }
 
     @Override
@@ -529,6 +610,7 @@ public class SmallcaseServiceImpl implements SmallcaseService {
                 investorRepository.findBySmallcase_IdOrderBySortOrderAscIdAsc(smallcase.getId())) {
             SmallcaseInvestorView view = new SmallcaseInvestorView();
             view.setId(investor.getId());
+            view.setClientId(investor.getClientId());
             view.setName(investor.getName());
             item.getInvestors().add(view);
         }
@@ -557,6 +639,22 @@ public class SmallcaseServiceImpl implements SmallcaseService {
 
     private static BigDecimal money(BigDecimal value) {
         return value == null ? null : value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static boolean isInvestmentTransaction(SmallcaseTransaction tx) {
+        SmallcaseInvestmentType type = SmallcaseInvestmentType.from(tx.getInvestmentType());
+        return type != null && type != SmallcaseInvestmentType.REBALANCE
+                && type != SmallcaseInvestmentType.DIVIDEND;
+    }
+
+    private static BigDecimal actualCost(SmallcaseTransaction tx) {
+        return InvestmentReportCalculator.nz(tx.getMoneyPutIn())
+                .add(InvestmentReportCalculator.nz(tx.getSmcCharge()))
+                .add(InvestmentReportCalculator.nz(tx.getBrokerage()));
+    }
+
+    private static String lower(String value) {
+        return value == null ? "" : value.toLowerCase();
     }
 
     private static String trimToNull(String value) {
