@@ -433,9 +433,14 @@
             + `${esc(i.name)}${i.primaryInvestor ? ' (Primary)' : ''}</option>`).join('');
         const shares = row && row.shares != null ? fmtInt(row.shares)
             : (row && row.blankShares ? '' : '0');
+        // SHARE_V5: Holding Type default is Secondary Market.
+        const holdingType = row && row.holdingType ? row.holdingType : 'Secondary Market';
+        const holdingOptions = ['Primary Market(IPO)', 'Secondary Market'].map(v =>
+            `<option value="${esc(v)}"${v === holdingType ? ' selected' : ''}>${esc(v)}</option>`).join('');
         return `<tr data-map-row="1">
             <td><select class="shm-demat" aria-label="Demat account number">${accountOptions}</select></td>
             <td><select class="shm-investor" aria-label="Investor name">${investorOptions}</select></td>
+            <td><select class="shm-holding-type" aria-label="Holding type">${holdingOptions}</select></td>
             <td><input class="shm-shares sh-num" type="text" inputmode="numeric" maxlength="18"
                        value="${esc(shares)}" placeholder="0" aria-label="Number of shares"></td>
             <td><button type="button" class="small danger shm-remove" aria-label="Remove investor">Remove</button></td>
@@ -481,7 +486,7 @@
         const saveBtn = byId('shSaveMapping');
         if (!accounts.length) {
             byId('shMappingGrid').querySelector('tbody').innerHTML =
-                '<tr><td colspan="4" class="hint">No demat account configured. Go to Share Holding Configuration to add one.</td></tr>';
+                '<tr><td colspan="5" class="hint">No demat account configured. Go to Share Holding Configuration to add one.</td></tr>';
             byId('shMappingTotal').textContent = '';
             if (addBtn) addBtn.disabled = true;
             if (saveBtn) saveBtn.disabled = true;
@@ -548,9 +553,11 @@
         const investors = account.investors || [];
         const free = investors.find(i => !used.has(String(i.id)))
             || investors.find(i => i.primaryInvestor) || investors[0] || null;
+        // SHARE_V5: a new row from Add Investor uses Secondary Market by default.
         tbody.insertAdjacentHTML('beforeend', mappingRowHtml({
             dematAccountId: account.id,
             investorId: free ? free.id : null,
+            holdingType: 'Secondary Market',
             blankShares: true
         }, accounts));
         updateMappingTotal();
@@ -605,7 +612,9 @@
             }
             seen.add(key);
             total += shares;
-            rows.push({ dematAccountId: dematId, investorId: investorId, shares: shares });
+            const holdingType = tr.querySelector('.shm-holding-type').value || 'Secondary Market';
+            rows.push({ dematAccountId: dematId, investorId: investorId,
+                shares: shares, holdingType: holdingType });
         }
         const balance = Number(view.currentBalance) || 0;
         if (total !== balance) {

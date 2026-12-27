@@ -10,4 +10,5 @@ public class ShareInvestorMappingRowRequest {
     private Long dematAccountId;
     private Long investorId;
     private BigDecimal shares;
+    private String holdingType;
 }
