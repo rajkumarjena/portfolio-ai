@@ -21,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -301,11 +303,17 @@ public class BondSipServiceImpl implements BondSipService {
      */
     private int syncClients(List<Long> clientIds) {
         LocalDate today = LocalDate.now(clock);
-        List<BondSip> candidates = clientIds == null
-                ? bondSipRepository.findByStatusInAndSipDateLessThanEqualOrderBySipDateAsc(
-                        SYNC_STATUSES, today)
-                : bondSipRepository.findByClientIdInAndStatusInAndSipDateLessThanEqualOrderBySipDateAsc(
-                        clientIds, SYNC_STATUSES, today);
+        List<BondSip> active = clientIds == null
+                ? bondSipRepository.findByStatusInOrderBySipDateAsc(SYNC_STATUSES)
+                : bondSipRepository.findByClientIdInAndStatusInOrderBySipDateAsc(
+                        clientIds, SYNC_STATUSES);
+        // Due date is compared in Java, never in SQLite SQL (date storage may differ).
+        List<BondSip> candidates = new ArrayList<>();
+        for (BondSip sip : active) {
+            if (sip.getSipDate() != null && !sip.getSipDate().isAfter(today)) {
+                candidates.add(sip);
+            }
+        }
         if (candidates.isEmpty()) {
             return 0;
         }
@@ -379,7 +387,7 @@ public class BondSipServiceImpl implements BondSipService {
             // #4.c/#4.d/#5: the period is the frequency window - a whole month
             // for MONTHLY, the whole week for WEEKLY. Any existing row inside it
             // means the client already has that instalment: skip to the next one.
-            if (!periodCovered(existingBonds, nominal, nextNominal)) {
+            if (!periodCovered(existingBonds, nominal, nextNominal, frequency)) {
                 Bond instalment = instalmentBond(sip, effective);
                 bondRepository.save(instalment);
                 existingBonds.add(instalment);
@@ -391,21 +399,42 @@ public class BondSipServiceImpl implements BondSipService {
     }
 
     /**
-     * BOND_V12 #4/#5: does the client-id + sip-id pair already have a bond row
-     * inside this frequency period? Any date of the period counts (in any
-     * status), and only SIP Investment rows are compared (#4.e).
+     * Does the client-id + sip-id pair already have a SIP Investment bond row
+     * for this frequency period? Any date inside the period counts, in any
+     * status. One time investment rows never block a SIP period.
+     * For MONTHLY the period is the calendar month, for WEEKLY the calendar
+     * week; other frequencies use the period from this date to the next one.
      */
-    static boolean periodCovered(List<Bond> existingBonds, LocalDate periodStart, LocalDate periodEnd) {
+    static boolean periodCovered(List<Bond> existingBonds, LocalDate periodStart,
+                                 LocalDate periodEnd, String frequency) {
         for (Bond bond : existingBonds) {
             if (!BondConstants.INVESTMENT_TYPE_SIP.equals(bond.getInvestmentType())) {
                 continue; // #4.e: a one time investment never blocks a SIP period
             }
-            if (inPeriod(bond.getInvestmentDate(), periodStart, periodEnd)
-                    || inPeriod(bond.getInterestPaymentStartDate(), periodStart, periodEnd)) {
+            if (inFrequencyPeriod(bond.getInvestmentDate(), periodStart, periodEnd, frequency)
+                    || inFrequencyPeriod(bond.getInterestPaymentStartDate(),
+                            periodStart, periodEnd, frequency)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean inFrequencyPeriod(LocalDate date, LocalDate periodStart,
+                                             LocalDate periodEnd, String frequency) {
+        if (date == null) {
+            return false;
+        }
+        if (BondSipConstants.FREQUENCY_MONTHLY.equals(frequency)) {
+            return YearMonth.from(date).equals(YearMonth.from(periodStart));
+        }
+        if (BondSipConstants.FREQUENCY_WEEKLY.equals(frequency)) {
+            WeekFields iso = WeekFields.ISO;
+            return date.get(iso.weekBasedYear()) == periodStart.get(iso.weekBasedYear())
+                    && date.get(iso.weekOfWeekBasedYear())
+                    == periodStart.get(iso.weekOfWeekBasedYear());
+        }
+        return inPeriod(date, periodStart, periodEnd);
     }
 
     private static boolean inPeriod(LocalDate date, LocalDate periodStart, LocalDate periodEnd) {
@@ -543,7 +572,7 @@ public class BondSipServiceImpl implements BondSipService {
                     }
                     LocalDate nextNominal = nextInstalmentDate(nominal, frequency);
                     due++;
-                    if (!periodCovered(existing, nominal, nextNominal)) {
+                    if (!periodCovered(existing, nominal, nextNominal, frequency)) {
                         pending++;
                     }
                     nominal = nextNominal;
