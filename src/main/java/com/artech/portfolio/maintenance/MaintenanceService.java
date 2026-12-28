@@ -240,17 +240,29 @@ public class MaintenanceService {
             Path target = Files.createTempFile("portfolio-backup-", ".db");
             Files.delete(target); // VACUUM INTO refuses to overwrite
             String sql = "VACUUM INTO '" + target.toString().replace("'", "''") + "'";
+            java.util.List<String> sourceTables;
             try (Connection c = dataSource.getConnection();
                  Statement s = c.createStatement()) {
+                sourceTables = tableNames(s);
                 s.execute(sql);
             } catch (SQLException e) {
                 throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
                         "Could not create the database snapshot: " + e.getMessage());
             }
+            try {
+                verifySnapshot(target, sourceTables);
+            } catch (RuntimeException e) {
+                try {
+                    Files.deleteIfExists(target);
+                } catch (IOException ignored) {
+                    // temp file only
+                }
+                throw e;
+            }
             snapshot = target;
             snapshotFileName = "portfolio-backup-" + STAMP.format(LocalDateTime.now()) + ".db";
-            log.info("Database snapshot created ({} bytes) for download as {}",
-                    Files.size(target), snapshotFileName);
+            log.info("Database snapshot created ({} bytes, {} tables) for download as {}",
+                    Files.size(target), sourceTables.size(), snapshotFileName);
             Path created = target;
             HOLD_WATCHDOG.schedule(() -> {
                 if (snapshot == created && phase.get() != MaintenancePhase.IDLE) {
@@ -268,6 +280,57 @@ public class MaintenanceService {
             if (!ready) {
                 reset(); // never leave the app on hold after a failed backup
             }
+        }
+    }
+
+    /**
+     * Checks a finished snapshot before anyone can download it: the copy must
+     * pass SQLite's integrity check and hold EXACTLY the source tables (names
+     * are read from the live database, so a table added by a future process is
+     * covered and verified with no code change here).
+     */
+    private void verifySnapshot(Path file, java.util.List<String> expectedTables) {
+        java.util.List<String> snapshotTables;
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + file);
+             Statement s = c.createStatement()) {
+            String integrity = queryIntText(s, "PRAGMA integrity_check");
+            if (!"ok".equalsIgnoreCase(integrity)) {
+                throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
+                        "The database snapshot failed SQLite integrity check: " + integrity);
+            }
+            snapshotTables = tableNames(s);
+        } catch (SQLException e) {
+            throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not verify the database snapshot: " + e.getMessage());
+        }
+        java.util.Set<String> expected = new java.util.TreeSet<>(expectedTables);
+        java.util.Set<String> actual = new java.util.TreeSet<>(snapshotTables);
+        if (!expected.equals(actual)) {
+            java.util.Set<String> missing = new java.util.TreeSet<>(expected);
+            missing.removeAll(actual);
+            java.util.Set<String> extra = new java.util.TreeSet<>(actual);
+            extra.removeAll(expected);
+            throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "The database snapshot does not match the live database - missing tables: "
+                            + missing + ", unexpected tables: " + extra);
+        }
+    }
+
+    /** All user tables of a connection, read dynamically (no hard-coded list). */
+    private java.util.List<String> tableNames(Statement s) throws SQLException {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        try (ResultSet r = s.executeQuery(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")) {
+            while (r.next()) {
+                names.add(r.getString(1));
+            }
+        }
+        return names;
+    }
+
+    private String queryIntText(Statement s, String sql) throws SQLException {
+        try (ResultSet r = s.executeQuery(sql)) {
+            return r.next() ? String.valueOf(r.getString(1)) : "";
         }
     }
 
@@ -320,6 +383,10 @@ public class MaintenanceService {
             drainPause();
             setActive(MaintenanceProcess.REFRESH);
 
+            // Fold the write-ahead log into the main file first so the safety
+            // copy (.before-refresh) and the old file both hold every committed
+            // row - WAL content is not part of portfolio.db itself.
+            checkpointWal();
             closeIdleConnections();
             Path previous = replaceDatabaseFile(staged);
             try {
@@ -389,6 +456,22 @@ public class MaintenanceService {
                     "Could not read the uploaded file: " + e.getMessage());
         }
         return staged;
+    }
+
+    /** Moves all committed WAL pages into the main database file. */
+    private void checkpointWal() {
+        try (Connection c = dataSource.getConnection();
+             Statement s = c.createStatement()) {
+            try (ResultSet r = s.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)")) {
+                if (r.next()) {
+                    log.info("Database WAL checkpoint before refresh - busy={}, log={}, "
+                                    + "checkpointed={}",
+                            r.getInt(1), r.getInt(2), r.getInt(3));
+                }
+            }
+        } catch (SQLException e) {
+            log.warn("WAL checkpoint before refresh failed (continuing): {}", e.getMessage());
+        }
     }
 
     /**

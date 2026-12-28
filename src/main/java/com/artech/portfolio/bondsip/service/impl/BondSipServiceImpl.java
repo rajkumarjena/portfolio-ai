@@ -364,9 +364,11 @@ public class BondSipServiceImpl implements BondSipService {
      * period date as Investment Date.</p>
      *
      * <p>A period counts as covered when any SIP Investment row of that pair has
-     * an Investment Date (or Interest Payment Start Date) inside the period - the
-     * client may edit the date after executing the record, so matching the exact
-     * schedule date alone would recreate an instalment they already accepted.</p>
+     * an Investment Date inside the period - the client may edit the date after
+     * executing the record, so matching the exact schedule date alone would
+     * recreate an instalment they already accepted. Interest Payment Start Date
+     * is a coupon attribute and is never used for this check: a later coupon
+     * date inside the next period must not hide a missing instalment.</p>
      *
      * @return how many NEW bond rows were created.
      */
@@ -400,8 +402,9 @@ public class BondSipServiceImpl implements BondSipService {
 
     /**
      * Does the client-id + sip-id pair already have a SIP Investment bond row
-     * for this frequency period? Any date inside the period counts, in any
-     * status. One time investment rows never block a SIP period.
+     * for this frequency period? Only the row's Investment Date counts, in any
+     * status. Interest Payment Start Date is a coupon attribute and never blocks
+     * a SIP period. One time investment rows never block a SIP period either.
      * For MONTHLY the period is the calendar month, for WEEKLY the calendar
      * week; other frequencies use the period from this date to the next one.
      */
@@ -411,9 +414,7 @@ public class BondSipServiceImpl implements BondSipService {
             if (!BondConstants.INVESTMENT_TYPE_SIP.equals(bond.getInvestmentType())) {
                 continue; // #4.e: a one time investment never blocks a SIP period
             }
-            if (inFrequencyPeriod(bond.getInvestmentDate(), periodStart, periodEnd, frequency)
-                    || inFrequencyPeriod(bond.getInterestPaymentStartDate(),
-                            periodStart, periodEnd, frequency)) {
+            if (inFrequencyPeriod(bond.getInvestmentDate(), periodStart, periodEnd, frequency)) {
                 return true;
             }
         }
