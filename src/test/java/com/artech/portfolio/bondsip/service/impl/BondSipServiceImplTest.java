@@ -100,31 +100,28 @@ class BondSipServiceImplTest {
                 sips.stream()
                         .filter(s -> s.getClient() != null && s.getClient().getId().equals(inv.getArgument(0)))
                         .toList());
-        when(bondSipRepository.findByStatusInAndSipDateLessThanEqualOrderBySipDateAsc(
-                anyList(), any(LocalDate.class))).thenAnswer(inv -> {
-                    List<String> statuses = inv.getArgument(0);
-                    LocalDate until = inv.getArgument(1);
-                    return sips.stream()
-                            .filter(s -> statuses.contains(s.getStatus()))
-                            .filter(s -> s.getSipDate() != null && !s.getSipDate().isAfter(until))
-                            .sorted(java.util.Comparator.comparing(BondSip::getSipDate))
-                            .toList();
-                });
+        when(bondSipRepository.findByStatusInOrderBySipDateAsc(anyList())).thenAnswer(inv -> {
+            List<String> statuses = inv.getArgument(0);
+            return sips.stream()
+                    .filter(s -> statuses.contains(s.getStatus()))
+                    .filter(s -> s.getSipDate() != null)
+                    .sorted(java.util.Comparator.comparing(BondSip::getSipDate))
+                    .toList();
+        });
         when(bondSipRepository.findByClientIdInOrderByIdAsc(any())).thenAnswer(inv -> {
             java.util.Collection<Long> ids = inv.getArgument(0);
             return sips.stream()
                     .filter(s -> s.getClient() != null && ids.contains(s.getClient().getId()))
                     .toList();
         });
-        when(bondSipRepository.findByClientIdInAndStatusInAndSipDateLessThanEqualOrderBySipDateAsc(
-                any(), anyList(), any(LocalDate.class))).thenAnswer(inv -> {
+        when(bondSipRepository.findByClientIdInAndStatusInOrderBySipDateAsc(
+                any(), anyList())).thenAnswer(inv -> {
                     java.util.Collection<Long> ids = inv.getArgument(0);
                     List<String> statuses = inv.getArgument(1);
-                    LocalDate until = inv.getArgument(2);
                     return sips.stream()
                             .filter(s -> s.getClient() != null && ids.contains(s.getClient().getId()))
                             .filter(s -> statuses.contains(s.getStatus()))
-                            .filter(s -> s.getSipDate() != null && !s.getSipDate().isAfter(until))
+                            .filter(s -> s.getSipDate() != null)
                             .toList();
                 });
 

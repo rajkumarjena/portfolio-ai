@@ -15,9 +15,8 @@ import org.springframework.stereotype.Component;
  * share the same idempotent entry point (runDueSips), so they can never create
  * duplicate bond rows:
  *
- *   - every day at 00:00 a reconcile job syncs Bond SIP instalments whose SIP
- *     date has arrived into the bond table (status In Progress / SIP Investment);
- *   - every day at 00:01 the SIP date itself executes (BONDBP_V8 #1);
+ *   - every day at 00:01 the daily job creates any missing SIP Investment bond
+ *     records (status In Progress) for every active Bond SIP;
  *   - after every application restart the same sync runs in the background, so
  *     a downtime gap is repaired as soon as the app comes back up.
  */
@@ -33,13 +32,7 @@ public class BondSipScheduler {
         this.bondSipService = bondSipService;
     }
 
-    /** BONDBP_V9 #5: nightly reconcile job at 00:00, server time. */
-    @Scheduled(cron = "0 0 0 * * *")
-    public void nightlyReconcile() {
-        sync("nightly reconcile job");
-    }
-
-    /** BONDBP_V8 #1: daily execution at 00:01, server time - the SIP still executes ON its (adjusted) date. */
+    /** Daily execution at 00:01, server time - creates every missing SIP Investment record. */
     @Scheduled(cron = "0 1 0 * * *")
     public void runDaily() {
         sync("daily execution");
