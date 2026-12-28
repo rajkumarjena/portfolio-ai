@@ -20,6 +20,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         show('error', 'Your account is cancelled. Please contact your administrator.');
     } else if (params.get('error') === '1') {
         show('error', 'Invalid PAN or password.');
+    } else if (params.get('timeout') === '1') {
+        show('warn', 'You were signed out after 5 minutes of inactivity. Please sign in again.');
+    } else if (params.get('expired') === '1') {
+        show('warn', 'Your session expired. Please sign in again.');
     } else if (params.get('logout') === '1') {
         show('info', 'You have been signed out.');
     } else if (params.get('registered') === '1') {
@@ -30,7 +34,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Deep link support: /login.html?next=%2Fbonds%2Fbond-form.html
     const next = params.get('next');
-    if (next && next.startsWith('/') && !next.startsWith('//')) {
+    if (next && next.startsWith('/') && !next.startsWith('//')
+            && next.indexOf('\\') === -1) {
         document.getElementById('nextField').value = next;
     }
 
