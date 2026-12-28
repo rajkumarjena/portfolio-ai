@@ -418,6 +418,22 @@ class BondSipServiceImplTest {
     }
 
     @Test
+    void couponStartDateInNextPeriodDoesNotHideAMissingInstalment() {
+        // Production case: October instalment's Interest Payment Start Date falls
+        // in December. It must not cover the missing December instalment.
+        BondSip sip = pastMonthlySip(LocalDate.of(2026, 9, 10));
+        existingInstalment(sip.getId(), LocalDate.of(2026, 9, 10), BondConstants.INVESTMENT_TYPE_SIP);
+        Bond october = existingInstalment(sip.getId(), LocalDate.of(2026, 10, 9), BondConstants.INVESTMENT_TYPE_SIP);
+        october.setInterestPaymentStartDate(LocalDate.of(2026, 12, 25));
+        existingInstalment(sip.getId(), LocalDate.of(2026, 11, 9), BondConstants.INVESTMENT_TYPE_SIP);
+
+        BondSipServiceImpl december = serviceAt(LocalDate.of(2026, 12, 28));
+        assertEquals(1, december.reconcileForCurrentUser(), "December instalment must be created");
+        assertTrue(bonds.stream().anyMatch(b -> LocalDate.of(2026, 12, 10).equals(b.getInvestmentDate())));
+        assertEquals(Boolean.TRUE, december.syncStatus().get("ok"));
+    }
+
+    @Test
     void oneTimeInvestmentRowsNeverBlockASipPeriod() {
         // #4.e: only SIP Investment rows are compared.
         BondSip sip = pastMonthlySip(LocalDate.of(2026, 9, 10));

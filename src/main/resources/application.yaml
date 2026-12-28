@@ -48,6 +48,7 @@ spring:
     #                       last commits on OS/power loss may be lost) so the
     #                       write lock is held for a shorter time too.
     url: "jdbc:sqlite:${user.home}/portfolio.db?busy_timeout=10000&journal_mode=WAL&synchronous=NORMAL"
+    #url: "jdbc:sqlite:C:/Drive-D/investment/prod_db/portfolio.db?busy_timeout=10000&journal_mode=WAL&synchronous=NORMAL"
     driver-class-name: org.sqlite.JDBC
     hikari:
       # ADMIN_V3 #3/#4: the write-concurrency knob, managed from this file.
