@@ -68,8 +68,12 @@ public class LoginSuccessHandler implements AuthenticationSuccessHandler {
         String target = "/index.html";
         if (next != null && !next.isBlank()) {
             String decoded = URLDecoder.decode(next, StandardCharsets.UTF_8);
-            // Only allow same-site relative redirects (no open redirects)
-            if (decoded.startsWith("/") && !decoded.startsWith("//")) {
+            // Only allow same-site relative redirects (no open redirects).
+            // Also reject backslashes and control characters: browsers treat
+            // "/\\evil.com" like "//evil.com".
+            boolean controlChar = decoded.chars().anyMatch(ch -> ch < 32 || ch == 127);
+            if (decoded.startsWith("/") && !decoded.startsWith("//")
+                    && decoded.indexOf('\\') < 0 && !controlChar) {
                 target = decoded;
             }
         }

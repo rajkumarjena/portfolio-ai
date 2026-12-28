@@ -62,7 +62,7 @@
             var res = await window.fetch(url, init);
 
             if (res.status === 401) {
-                window.location.href = '/login.html?next='
+                window.location.href = '/login.html?expired=1&next='
                     + encodeURIComponent(window.location.pathname + window.location.search);
                 throw new Error('Session expired - please sign in again');
             }

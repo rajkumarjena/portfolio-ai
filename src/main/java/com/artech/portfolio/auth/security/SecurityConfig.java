@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -74,6 +75,13 @@ public class SecurityConfig {
                 .addLogoutHandler(vaultLogoutHandler)
                 .logoutSuccessUrl("/login.html?logout=1")
                 .permitAll())
+            // AUTH: session security. The 5-minute inactivity logout is enforced by
+            // IdleTimeoutFilter (background status polls must not keep it alive);
+            // the container timeout is a backstop.
+            .sessionManagement(session -> session
+                .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
+                .sessionFixation(fixation -> fixation.changeSessionId())
+                .invalidSessionUrl("/login.html?expired=1"))
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint(new RestAuthenticationEntryPoint()));
         return http.build();

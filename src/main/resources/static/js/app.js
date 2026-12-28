@@ -83,6 +83,43 @@
         }
     }
 
+    // AUTH: 5-minute inactivity auto-logout (keep in sync with
+    // IdleTimeoutFilter.java). The server filter is the real guard; this timer
+    // redirects the open page so sensitive data does not stay on screen.
+    var IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+    var idleTimer = null;
+    var lastActivityReset = 0;
+
+    function onIdleTimeout() {
+        fetch('/logout', { method: 'POST' })
+            .catch(function () { /* session may already be gone */ })
+            .finally(function () {
+                window.invalidateCsrfToken && window.invalidateCsrfToken();
+                window.location.href = '/login.html?timeout=1';
+            });
+    }
+
+    function armIdleTimer() {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(onIdleTimeout, IDLE_TIMEOUT_MS);
+    }
+
+    function noteUserActivity() {
+        var now = Date.now();
+        if (now - lastActivityReset < 1000) return; // throttle timer resets
+        lastActivityReset = now;
+        armIdleTimer();
+    }
+
+    function startIdleLogout() {
+        if (!window.APP_USER_ROLE) return; // guest screens have no session
+        ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click', 'input']
+            .forEach(function (name) {
+                document.addEventListener(name, noteUserActivity, { passive: true });
+            });
+        armIdleTimer();
+    }
+
     // BONDBP_V6 v6.1: widget tiles zoom with `transform: scale(2)`
     // (components.css). Keep the zoomed tile inside the widget panel by
     // picking its transform-origin from where it currently sits: the
@@ -136,6 +173,7 @@
         markActiveLink();
         renderIcons();
         startMaintenancePolling();
+        startIdleLogout();
     });
 
     // MFR_V10 4: numbered page controls for a table that shows one page at a

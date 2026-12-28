@@ -1,5 +1,13 @@
 server:
   port: 8081
+  servlet:
+    session:
+      # Backstop for the 5-minute inactivity logout (IdleTimeoutFilter does the
+      # real check so background status polls do not keep a session alive).
+      timeout: 5m
+      cookie:
+        http-only: true
+        same-site: lax
 #  ssl:
 #    key-store: "file:/home/ubuntu/keystore.p12"
 #    key-store-type: "PKCS12"
@@ -89,6 +97,10 @@ spring:
 logging:
   file:
     name: ${user.home}/springboot.log
+  level:
+    # Internet scanners send malformed request paths (e.g. ASP.NET probes).
+    # Tomcat rejects them safely; keep the rejection, hide the INFO log noise.
+    org.apache.coyote.http11.Http11Processor: WARN
 
 # Centralized date configuration
 bond:
