@@ -84,13 +84,38 @@
     }
 
     // AUTH: 5-minute inactivity auto-logout (keep in sync with
-    // IdleTimeoutFilter.java). The server filter is the real guard; this timer
-    // redirects the open page so sensitive data does not stay on screen.
+    // IdleTimeoutFilter.java). Activity means a real user action on an open
+    // page (mouse, keyboard, touch, scroll). Background status polls do not
+    // count. While the user is active the page pings the server, so a long
+    // form entry does not look idle on the server. Tabs share the last
+    // activity time, so an idle tab does not sign out an active one.
     var IDLE_TIMEOUT_MS = 5 * 60 * 1000;
-    var idleTimer = null;
-    var lastActivityReset = 0;
+    var ACTIVITY_PING_MS = 30 * 1000; // tell the server at most every 30 s
+    var ACTIVITY_KEY = 'portfolio.lastActivityAt';
+    var lastActivityAt = 0;
+    var lastPingAt = 0;
+    var signingOut = false;
+
+    function readSharedActivity() {
+        try {
+            var value = Number(window.localStorage.getItem(ACTIVITY_KEY));
+            return isFinite(value) ? value : 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    function writeSharedActivity(at) {
+        try {
+            window.localStorage.setItem(ACTIVITY_KEY, String(at));
+        } catch (e) {
+            // Storage blocked - this tab still tracks its own activity.
+        }
+    }
 
     function onIdleTimeout() {
+        if (signingOut) return;
+        signingOut = true;
         fetch('/logout', { method: 'POST' })
             .catch(function () { /* session may already be gone */ })
             .finally(function () {
@@ -99,25 +124,54 @@
             });
     }
 
-    function armIdleTimer() {
-        clearTimeout(idleTimer);
-        idleTimer = setTimeout(onIdleTimeout, IDLE_TIMEOUT_MS);
+    function pingServer() {
+        var now = Date.now();
+        if (now - lastPingAt < ACTIVITY_PING_MS) return;
+        lastPingAt = now;
+        fetch('/api/auth/activity', { cache: 'no-store' })
+            .then(function (res) {
+                if (res.status === 401) {
+                    window.location.href = '/login.html?expired=1&next='
+                        + encodeURIComponent(window.location.pathname + window.location.search);
+                }
+            })
+            .catch(function () { /* network trouble is not a logout */ });
+    }
+
+    function checkIdle() {
+        if (signingOut) return;
+        var shared = readSharedActivity();
+        if (shared > lastActivityAt) lastActivityAt = shared;
+        if (Date.now() - lastActivityAt >= IDLE_TIMEOUT_MS) {
+            onIdleTimeout();
+        }
     }
 
     function noteUserActivity() {
+        if (signingOut) return;
         var now = Date.now();
-        if (now - lastActivityReset < 1000) return; // throttle timer resets
-        lastActivityReset = now;
-        armIdleTimer();
+        // Throttle the storage write only; the activity itself always counts.
+        if (now - lastActivityAt >= 1000) {
+            lastActivityAt = now;
+            writeSharedActivity(now);
+        }
+        pingServer();
     }
 
     function startIdleLogout() {
         if (!window.APP_USER_ROLE) return; // guest screens have no session
+        var now = Date.now();
+        lastActivityAt = now;
+        lastPingAt = now;
+        writeSharedActivity(now);
         ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click', 'input']
             .forEach(function (name) {
                 document.addEventListener(name, noteUserActivity, { passive: true });
             });
-        armIdleTimer();
+        setInterval(checkIdle, 5000);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) checkIdle();
+        });
     }
 
     // BONDBP_V6 v6.1: widget tiles zoom with `transform: scale(2)`

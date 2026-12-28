@@ -93,6 +93,16 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Password updated. Please sign in."));
     }
 
+    /**
+     * Activity heartbeat from an open page. The page sends it only after real
+     * user activity, so IdleTimeoutFilter keeps the session alive during long
+     * form entry and still signs out a page with no user action.
+     */
+    @GetMapping("/activity")
+    public ResponseEntity<Map<String, String>> activity() {
+        return ResponseEntity.ok(Map.of("status", "ok"));
+    }
+
     /** Who am I - used by the pages to gate admin-only UI. */
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> me(Authentication authentication) {
