@@ -96,6 +96,18 @@ public class MaintenanceService {
     /** How long the connection pool gets to fully release the database file. */
     private static final long EVICT_WAIT_MS = 5_000;
 
+    /**
+     * Each VACUUM INTO snapshot is checked against the live database row by row
+     * (every table, every row count). If a write races the check, the snapshot
+     * is taken again; it never fails silently with missing rows.
+     */
+    private static final int SNAPSHOT_ATTEMPTS = 3;
+
+    /** Tables an uploaded database must hold so the restored app works the same. */
+    private static final java.util.List<String> REQUIRED_TABLES = java.util.List.of(
+            "client", "app_param_config", "monthly_plan_entry",
+            "monthly_plan_history", "monthly_fund_transfer");
+
     private final DataSource dataSource;
     private final Path dbFile;
     private final Path logFile;
@@ -240,29 +252,58 @@ public class MaintenanceService {
             Path target = Files.createTempFile("portfolio-backup-", ".db");
             Files.delete(target); // VACUUM INTO refuses to overwrite
             String sql = "VACUUM INTO '" + target.toString().replace("'", "''") + "'";
-            java.util.List<String> sourceTables;
-            try (Connection c = dataSource.getConnection();
-                 Statement s = c.createStatement()) {
-                sourceTables = tableNames(s);
-                s.execute(sql);
-            } catch (SQLException e) {
-                throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
-                        "Could not create the database snapshot: " + e.getMessage());
-            }
-            try {
-                verifySnapshot(target, sourceTables);
-            } catch (RuntimeException e) {
-                try {
-                    Files.deleteIfExists(target);
-                } catch (IOException ignored) {
-                    // temp file only
+            Integer tables = null;
+            long rows = 0;
+            for (int attempt = 1; attempt <= SNAPSHOT_ATTEMPTS; attempt++) {
+                if (Files.exists(target)) {
+                    Files.delete(target);
                 }
-                throw e;
+                try (Connection c = dataSource.getConnection();
+                     Statement s = c.createStatement()) {
+                    s.execute(sql);
+                } catch (SQLException e) {
+                    throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
+                            "Could not create the database snapshot: " + e.getMessage());
+                }
+                try {
+                    SnapshotCopy copy = verifySnapshot(target);
+                    tables = copy.tables();
+                    rows = copy.rows();
+                    break;
+                } catch (SnapshotMismatchException e) {
+                    try {
+                        Files.deleteIfExists(target);
+                    } catch (IOException ignored) {
+                        // temp file only
+                    }
+                    if (attempt == SNAPSHOT_ATTEMPTS) {
+                        throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
+                                "The database snapshot is not a complete copy of the live "
+                                        + "database - " + e.getMessage());
+                    }
+                    log.warn("Backup snapshot attempt {}/{} did not match the live database "
+                            + "({}) - taking the snapshot again",
+                            attempt, SNAPSHOT_ATTEMPTS, e.getMessage());
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
+                                "Database backup was interrupted");
+                    }
+                } catch (RuntimeException e) {
+                    try {
+                        Files.deleteIfExists(target);
+                    } catch (IOException ignored) {
+                        // temp file only
+                    }
+                    throw e;
+                }
             }
             snapshot = target;
             snapshotFileName = "portfolio-backup-" + STAMP.format(LocalDateTime.now()) + ".db";
-            log.info("Database snapshot created ({} bytes, {} tables) for download as {}",
-                    Files.size(target), sourceTables.size(), snapshotFileName);
+            log.info("Database snapshot created ({} bytes, {} tables, {} rows) for download as {}",
+                    Files.size(target), tables, rows, snapshotFileName);
             Path created = target;
             HOLD_WATCHDOG.schedule(() -> {
                 if (snapshot == created && phase.get() != MaintenancePhase.IDLE) {
@@ -283,14 +324,26 @@ public class MaintenanceService {
         }
     }
 
+    /** Result of a verified snapshot: how many tables and rows it holds. */
+    private record SnapshotCopy(int tables, long rows) {
+    }
+
+    /** Row count or table mismatch between the snapshot and the live database. */
+    private static final class SnapshotMismatchException extends RuntimeException {
+        private SnapshotMismatchException(String message) {
+            super(message);
+        }
+    }
+
     /**
      * Checks a finished snapshot before anyone can download it: the copy must
-     * pass SQLite's integrity check and hold EXACTLY the source tables (names
-     * are read from the live database, so a table added by a future process is
+     * pass SQLite's integrity check and hold EXACTLY the source tables and the
+     * same row count in every table (all read dynamically from the live
+     * database, so configuration and planner tables added by any process are
      * covered and verified with no code change here).
      */
-    private void verifySnapshot(Path file, java.util.List<String> expectedTables) {
-        java.util.List<String> snapshotTables;
+    private SnapshotCopy verifySnapshot(Path file) {
+        java.util.Map<String, Long> snapshotCounts;
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + file);
              Statement s = c.createStatement()) {
             String integrity = queryIntText(s, "PRAGMA integrity_check");
@@ -298,26 +351,53 @@ public class MaintenanceService {
                 throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
                         "The database snapshot failed SQLite integrity check: " + integrity);
             }
-            snapshotTables = tableNames(s);
+            snapshotCounts = tableCounts(s);
         } catch (SQLException e) {
             throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Could not verify the database snapshot: " + e.getMessage());
         }
-        java.util.Set<String> expected = new java.util.TreeSet<>(expectedTables);
-        java.util.Set<String> actual = new java.util.TreeSet<>(snapshotTables);
+        java.util.Map<String, Long> liveCounts;
+        try (Connection c = dataSource.getConnection();
+             Statement s = c.createStatement()) {
+            liveCounts = tableCounts(s);
+        } catch (SQLException e) {
+            throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not read the live database for snapshot verification: "
+                            + e.getMessage());
+        }
+        java.util.Set<String> expected = new java.util.TreeSet<>(liveCounts.keySet());
+        java.util.Set<String> actual = new java.util.TreeSet<>(snapshotCounts.keySet());
         if (!expected.equals(actual)) {
             java.util.Set<String> missing = new java.util.TreeSet<>(expected);
             missing.removeAll(actual);
             java.util.Set<String> extra = new java.util.TreeSet<>(actual);
             extra.removeAll(expected);
-            throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
-                    "The database snapshot does not match the live database - missing tables: "
-                            + missing + ", unexpected tables: " + extra);
+            throw new SnapshotMismatchException("missing tables: " + missing
+                    + ", unexpected tables: " + extra);
         }
+        java.util.List<String> changed = new java.util.ArrayList<>();
+        long totalRows = 0;
+        for (String table : expected) {
+            long liveRows = liveCounts.get(table);
+            long snapshotRows = snapshotCounts.get(table);
+            totalRows += snapshotRows;
+            if (liveRows != snapshotRows) {
+                changed.add(table + " (live " + liveRows + ", snapshot " + snapshotRows + ")");
+            }
+        }
+        if (!changed.isEmpty()) {
+            throw new SnapshotMismatchException("row counts differ in: " + changed);
+        }
+        log.info("Database snapshot verified - {} tables and {} rows match the live database",
+                expected.size(), totalRows);
+        return new SnapshotCopy(expected.size(), totalRows);
     }
 
-    /** All user tables of a connection, read dynamically (no hard-coded list). */
-    private java.util.List<String> tableNames(Statement s) throws SQLException {
+    /**
+     * Every user table of a connection with its row count, read dynamically
+     * (no hard-coded list).
+     */
+    private java.util.Map<String, Long> tableCounts(Statement s) throws SQLException {
         java.util.List<String> names = new java.util.ArrayList<>();
         try (ResultSet r = s.executeQuery(
                 "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")) {
@@ -325,7 +405,14 @@ public class MaintenanceService {
                 names.add(r.getString(1));
             }
         }
-        return names;
+        java.util.Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        for (String name : names) {
+            String quoted = "\"" + name.replace("\"", "\"\"") + "\"";
+            try (ResultSet r = s.executeQuery("SELECT COUNT(*) FROM " + quoted)) {
+                counts.put(name, r.next() ? r.getLong(1) : 0L);
+            }
+        }
+        return counts;
     }
 
     private String queryIntText(Statement s, String sql) throws SQLException {
@@ -395,8 +482,15 @@ public class MaintenanceService {
                 restorePrevious(previous);
                 throw e;
             }
+            int tables;
+            try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + dbFile);
+                 Statement s = c.createStatement()) {
+                tables = tableCounts(s).size();
+            } catch (SQLException e) {
+                tables = -1;
+            }
             log.info("Database refresh complete - {} is now the live database "
-                    + "(previous file kept at {})", dbFile, previous);
+                    + "({} tables, previous file kept at {})", dbFile, tables, previous);
         } catch (IOException e) {
             throw new AuthException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Database refresh failed: " + e.getMessage()
@@ -484,8 +578,10 @@ public class MaintenanceService {
             pool = hikari.getHikariPoolMXBean();
         } else {
             try {
-                pool = dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
-            } catch (SQLException | UnsupportedOperationException ignored) {
+                if (dataSource.isWrapperFor(HikariDataSource.class)) {
+                    pool = dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
+                }
+            } catch (SQLException | RuntimeException ignored) {
                 // not a Hikari pool - the move below decides whether it is safe
             }
         }
@@ -533,11 +629,11 @@ public class MaintenanceService {
         IOException last = null;
         for (int attempt = 1; attempt <= REPLACE_ATTEMPTS; attempt++) {
             try {
-                Files.deleteIfExists(wal);
-                Files.deleteIfExists(shm);
+                clearSidecar(wal);
+                clearShm(shm);
                 replaceContent(dbFile, staged);
-                Files.deleteIfExists(wal);
-                Files.deleteIfExists(shm);
+                clearSidecar(wal);
+                clearShm(shm);
                 if (attempt > 1) {
                     log.info("Database file replacement succeeded on attempt {}", attempt);
                 }
@@ -555,6 +651,57 @@ public class MaintenanceService {
             }
         }
         throw last;
+    }
+
+    /**
+     * Removes a SQLite sidecar (-wal / -shm) or, when Windows blocks the
+     * delete, empties it.
+     *
+     * Windows refuses DELETE while any SQLite handle still has the file open
+     * (SQLite does not grant delete sharing). A truncate+write open needs only
+     * write sharing, so it still succeeds. A zero-length -wal holds no frames,
+     * so SQLite ignores it, and -shm is rebuilt on the next connection.
+     */
+    private static void clearSidecar(Path sidecar) throws IOException {
+        if (!Files.exists(sidecar)) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(sidecar);
+        } catch (IOException deleteFailed) {
+            try (OutputStream out = Files.newOutputStream(sidecar,
+                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                out.flush();
+            } catch (IOException truncateFailed) {
+                throw new IOException("Could not clear " + sidecar.getFileName()
+                        + " (in use by another process): " + deleteFailed.getMessage(),
+                        truncateFailed);
+            }
+        }
+        if (Files.exists(sidecar) && Files.size(sidecar) > 0) {
+            throw new IOException("Could not clear " + sidecar.getFileName());
+        }
+    }
+
+    /**
+     * Best-effort removal of the -shm index file. Windows can block both the
+     * delete and the truncate while it is memory-mapped, but that is harmless:
+     * SQLite rebuilds the index when it opens the database with an empty WAL.
+     */
+    private static void clearShm(Path shm) {
+        if (!Files.exists(shm)) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(shm);
+        } catch (IOException deleteFailed) {
+            try (OutputStream out = Files.newOutputStream(shm,
+                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                out.flush();
+            } catch (IOException ignored) {
+                // Still locked - SQLite rebuilds the index from the empty WAL.
+            }
+        }
     }
 
     /**
@@ -585,8 +732,8 @@ public class MaintenanceService {
         }
         try {
             replaceContent(dbFile, previous);
-            Files.deleteIfExists(dbFile.resolveSibling(dbFile.getFileName() + "-wal"));
-            Files.deleteIfExists(dbFile.resolveSibling(dbFile.getFileName() + "-shm"));
+            clearSidecar(dbFile.resolveSibling(dbFile.getFileName() + "-wal"));
+            clearShm(dbFile.resolveSibling(dbFile.getFileName() + "-shm"));
             log.warn("Uploaded database failed verification - restored {}", previous);
         } catch (IOException e) {
             log.error("CRITICAL: could not restore {} after a failed refresh", previous, e);
@@ -599,22 +746,56 @@ public class MaintenanceService {
         }
     }
 
-    /** Opens the file directly (no pool) and checks it holds a portfolio schema. */
+    /**
+     * Opens the file directly (no pool) and checks it holds a complete portfolio
+     * schema: SQLite integrity, the client table, and the configuration and
+     * monthly planner tables so the restored application works the same.
+     */
     private void verifyDatabaseFile(Path file) {
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + file);
              Statement s = c.createStatement()) {
-            int tables = queryInt(s, "SELECT count(*) FROM sqlite_master WHERE type='table'");
-            int client = queryInt(s, "SELECT count(*) FROM sqlite_master WHERE type='table'"
-                    + " AND lower(name)='client'");
-            if (tables < 5 || client < 1) {
+            String integrity = queryIntText(s, "PRAGMA integrity_check");
+            if (!"ok".equalsIgnoreCase(integrity)) {
+                throw new AuthException(HttpStatus.BAD_REQUEST,
+                        "The uploaded database failed SQLite integrity check: " + integrity);
+            }
+            java.util.Set<String> present = new LowerCaseSet();
+            present.addAll(tableCounts(s).keySet());
+            if (!present.contains("client")) {
                 throw new AuthException(HttpStatus.BAD_REQUEST,
                         "That file is a SQLite database but not a portfolio database "
                                 + "(the 'client' table is missing) - upload a portfolio.db "
                                 + "file taken from this application");
             }
+            java.util.List<String> missing = new java.util.ArrayList<>();
+            for (String required : REQUIRED_TABLES) {
+                if (!present.contains(required)) {
+                    missing.add(required);
+                }
+            }
+            if (!missing.isEmpty()) {
+                throw new AuthException(HttpStatus.BAD_REQUEST,
+                        "The uploaded database is incomplete - it has no " + missing
+                                + " table(s). Take a fresh Database Backup from the source "
+                                + "system and upload that complete file");
+            }
         } catch (SQLException e) {
             throw new AuthException(HttpStatus.BAD_REQUEST,
                     "The uploaded file could not be opened as a database: " + e.getMessage());
+        }
+    }
+
+    /** A set that compares table names without case (SQLite names are case-insensitive). */
+    private static final class LowerCaseSet extends java.util.HashSet<String> {
+        @Override
+        public boolean add(String value) {
+            return super.add(value == null ? null : value.toLowerCase(java.util.Locale.ROOT));
+        }
+
+        @Override
+        public boolean contains(Object value) {
+            return super.contains(value instanceof String s
+                    ? s.toLowerCase(java.util.Locale.ROOT) : value);
         }
     }
 
