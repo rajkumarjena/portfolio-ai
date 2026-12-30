@@ -101,6 +101,11 @@ public class WebConfig implements WebMvcConfigurer {
         // SHARE_V4 #5: Shares investment vs return report.
         registry.addViewController("/shares/share-investment-report.html")
                 .setViewName("shares/share-investment-report");
+        // SHARE_V6: Market Share Price Feed and Review Market Price Feed.
+        registry.addViewController("/shares/market-share-price-feed.html")
+                .setViewName("shares/market-share-price-feed");
+        registry.addViewController("/shares/review-market-price-feed.html")
+                .setViewName("shares/review-market-price-feed");
 
         // MP_V1 #2/#6: Monthly Planner - earnings, spending and the cash-flow report.
         registry.addViewController("/planner/planner-earnings.html").setViewName("planner/planner-earnings");

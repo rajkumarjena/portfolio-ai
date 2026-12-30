@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * SHARE_V1 B: one record in the Import Share Price entry grid, read from the
@@ -51,6 +52,9 @@ public class ShareImportRow {
 
     @Column(precision = 19, scale = 4)
     private BigDecimal closingPrice;
+
+    /** SHARE_V6 4/11: last date of the CDSL statement period. */
+    private LocalDate statementDate;
 
     private Integer sortOrder;
 }

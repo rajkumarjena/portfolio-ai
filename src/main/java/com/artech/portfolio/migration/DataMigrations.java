@@ -60,7 +60,8 @@ public final class DataMigrations {
                 new NamedStep("mf_amc_normalization", MfAmcMigration::migrate),
                 new NamedStep("planner_date_only", PlannerDateMigration::migrate),
                 new NamedStep("pan_to_client_id", PanToClientIdMigration::migrate),
-                new NamedStep("legacy_client_backfill", DataMigrations::legacyClientBackfill));
+                new NamedStep("legacy_client_backfill", DataMigrations::legacyClientBackfill),
+                new NamedStep("share_v6_market_feed", ShareMarketPriceMigration::migrate));
         for (NamedStep step : steps) {
             if (applied.contains(step.name())) {
                 continue;

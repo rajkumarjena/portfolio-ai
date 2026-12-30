@@ -58,6 +58,10 @@ public class SecurityConfig {
                 // --- admin business process (AUTH.md e) ---
                 .requestMatchers("/admin-users.html", "/admin-db-backup.html",
                         "/admin-db-query.html", "/api/admin/**").hasRole("ADMIN")
+                // --- SHARE_V6 7: Review Market Price Feed is Supervisor or Admin only ---
+                .requestMatchers("/shares/review-market-price-feed.html",
+                        "/api/shares/market-prices/review",
+                        "/api/shares/market-prices/review/**").hasAnyRole("SUPERVISOR", "ADMIN")
                 // --- everything else: any authenticated user (USER, SUPERVISOR or ADMIN) ---
                 .anyRequest().authenticated())
             // AUTH.md (a): form login on our own static page

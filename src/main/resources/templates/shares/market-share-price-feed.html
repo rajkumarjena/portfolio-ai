@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Market Share Price Feed', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content sh-page">
+    <div class="sc-section-head sh-head">
+        <h1>Market Share Price Feed</h1>
+        <input type="text" id="mpFilter" class="sh-filter" maxlength="100"
+               placeholder="Filter by ISIN or ISIN Description (min 3 characters)"
+               aria-label="Filter market share prices">
+    </div>
+
+    <div id="mpBanner" class="status-banner" style="display:none;"></div>
+
+    <section class="sc-section">
+        <div class="sc-grid-wrap">
+            <table class="sc-grid mp-grid" id="mpGrid">
+                <thead>
+                <tr>
+                    <th>ISIN</th>
+                    <th>ISIN Description</th>
+                    <th>Market Price</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <div id="mpError" class="sc-grid-error" style="display:none;" role="alert"></div>
+        <div class="sc-grid-actions">
+            <button type="button" id="mpSave" class="primary"><i data-lucide="save"></i>Save Changes</button>
+            <button type="button" id="mpRefresh"><i data-lucide="refresh-cw"></i>Refresh</button>
+        </div>
+        <p class="hint">A price change waits for Supervisor or Admin review. A light yellow row shows your price waiting for review.</p>
+    </section>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/market-share-price-feed.js}"></script>
+</th:block>
+</body>
+</html>

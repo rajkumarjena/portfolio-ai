@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -62,6 +63,8 @@ public class CdslHoldingParser {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*(?:\\.\\d+)?");
     private static final Pattern ISIN_VALID = Pattern.compile("^[A-Z]{2}[A-Z0-9]{9}[0-9]$");
+    /** SHARE_V6 4/11: dates in the statement header, for example 25-12-2026. */
+    private static final Pattern STATEMENT_DATE = Pattern.compile("\\b(\\d{1,2})[-/](\\d{1,2})[-/](\\d{4})\\b");
 
     /** OCR confusion pairs for the ISIN cell (each pair maps both ways). */
     private static final char[][] CONFUSIONS = {
@@ -99,7 +102,7 @@ public class CdslHoldingParser {
         }
     }
 
-    public synchronized List<ParsedHolding> parse(byte[] pdfBytes, String dpId, String clientId) {
+    public synchronized ParsedReport parse(byte[] pdfBytes, String dpId, String clientId) {
         loadNativeLibs();
         String wantDp = normalizeId(dpId);
         String wantClient = normalizeId(clientId);
@@ -132,20 +135,29 @@ public class CdslHoldingParser {
         }
     }
 
-    private List<ParsedHolding> readPages(byte[] pdfBytes, String wantDp, String wantClient,
-                                          Path dataDir) throws IOException {
+    private ParsedReport readPages(byte[] pdfBytes, String wantDp, String wantClient,
+                                   Path dataDir) throws IOException {
         try (PDDocument document = Loader.loadPDF(pdfBytes);
              Ocr ocr = new Ocr(dataDir)) {
             PDFRenderer renderer = new PDFRenderer(document);
             Map<String, ParsedHolding> holdings = new LinkedHashMap<>();
             String currentDp = null;
             String currentClient = null;
+            LocalDate statementDate = null;
             for (int pageIndex = 0; pageIndex < document.getNumberOfPages(); pageIndex++) {
                 Page page = Page.of(renderer.renderImageWithDPI(pageIndex, DPI));
                 // Account header (present on the first page of every DP / Client
                 // section). Continuation pages keep the previous account.
                 int headerHeight = Math.max(1, (int) (page.height * 0.30));
                 String headerText = ocr.text(ocr.desc, page.crop(0, 0, page.width, headerHeight, 1));
+                if (statementDate == null) {
+                    // SHARE_V6: statement period line sits below the account header.
+                    int bandTop = (int) (page.height * 0.38);
+                    int bandHeight = Math.max(1, (int) (page.height * 0.24));
+                    String bandText = ocr.text(ocr.desc,
+                            page.crop(0, bandTop, page.width, bandHeight, 1));
+                    statementDate = findStatementDate(bandText);
+                }
                 Matcher matcher = DP_CLIENT.matcher(headerText);
                 if (matcher.find()) {
                     currentDp = normalizeId(matcher.group(1));
@@ -162,8 +174,36 @@ public class CdslHoldingParser {
                 throw new IllegalArgumentException(
                         "No data found for the given DP ID or Client ID in import file");
             }
-            return new ArrayList<>(holdings.values());
+            return new ParsedReport(new ArrayList<>(holdings.values()), statementDate);
         }
+    }
+
+    /** Latest valid date found in the statement period text, or null. */
+    static LocalDate findStatementDate(String text) {
+        if (text == null) {
+            return null;
+        }
+        String flat = text.replace('\f', ' ').replace('\n', ' ').replace('\r', ' ');
+        Matcher matcher = STATEMENT_DATE.matcher(flat);
+        LocalDate latest = null;
+        LocalDate today = LocalDate.now();
+        while (matcher.find()) {
+            try {
+                int day = Integer.parseInt(matcher.group(1));
+                int month = Integer.parseInt(matcher.group(2));
+                int year = Integer.parseInt(matcher.group(3));
+                LocalDate date = LocalDate.of(year, month, day);
+                if (date.getYear() < 2000 || date.isAfter(today.plusDays(1))) {
+                    continue;
+                }
+                if (latest == null || date.isAfter(latest)) {
+                    latest = date;
+                }
+            } catch (RuntimeException ignored) {
+                // OCR noise is not a date
+            }
+        }
+        return latest;
     }
 
     private void readHoldingRows(Page page, Ocr ocr, Map<String, ParsedHolding> holdings) {

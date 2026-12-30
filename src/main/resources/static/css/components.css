@@ -2093,3 +2093,32 @@ table.sc-grid tr.sh-total-row td {
     .ir-table-scroll .ir-summary-table { min-width: 520px; }
     .ir-table-scroll .ir-detail-table { min-width: 680px; }
 }
+
+/* ==========================================================================
+   SHARE_V6: Market Share Price Feed, Review Market Price Feed and the moved
+   Investment / Current Value / Return % summary panel.
+   ========================================================================== */
+.sh-totals-panel {
+    margin-top: var(--space-2);
+    background: var(--color-primary-soft);
+    border-top: 2px solid var(--color-primary);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    color: var(--color-primary-dark);
+    font-size: 16px;
+    font-weight: 700;
+}
+.mp-grid { min-width: 760px; }
+.rv-grid { min-width: 980px; }
+table.sc-grid tr.mp-pending td { background: var(--color-warn-soft) !important; }
+table.sc-grid tr.mp-pending input { background: #fff; }
+table.sc-grid .mp-price,
+table.sc-grid .rv-price { width: 130px; text-align: right; }
+table.sc-grid .mp-date { width: 120px; text-align: center; white-space: nowrap; }
+table.sc-grid .rv-accept,
+table.sc-grid .rv-reject { padding: 3px 8px; font-size: 13px; font-weight: 700; line-height: 1; }
+@media (max-width: 700px) {
+    .sh-totals-panel { padding: 8px 10px; font-size: 13px; }
+    .mp-grid { min-width: 620px; }
+    .rv-grid { min-width: 860px; }
+}

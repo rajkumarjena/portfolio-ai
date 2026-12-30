@@ -96,6 +96,43 @@ class DataMigrationsTest {
         }
     }
 
+    @Test
+    void movesShareHoldingPricesToMarketFeed(@TempDir Path tempDir) throws Exception {
+        String url = "jdbc:sqlite:" + tempDir.resolve("shares.db");
+        long dec1 = DEC_1_UTC;
+        try (Connection c = DriverManager.getConnection(url); Statement s = c.createStatement()) {
+            s.execute("CREATE TABLE share_holding (id INTEGER PRIMARY KEY, client_id INTEGER, isin TEXT, "
+                    + "description TEXT, closing_price NUMERIC, current_balance NUMERIC, "
+                    + "previous_description TEXT, previous_closing_price NUMERIC, "
+                    + "created_at INTEGER, updated_at INTEGER)");
+            s.execute("INSERT INTO share_holding VALUES "
+                    + "(1, 1, 'ine021a01026', 'OLD NAME', 10.0, 5, NULL, NULL, " + dec1 + ", " + dec1 + ")");
+            s.execute("INSERT INTO share_holding VALUES "
+                    + "(2, 1, 'INE021A01026', 'ASIAN PAINTS LIMITED', 2468.0, 10, NULL, NULL, "
+                    + dec1 + ", " + (dec1 + 1000) + ")");
+            s.execute("CREATE TABLE share_import_row (id INTEGER PRIMARY KEY, client_id INTEGER, "
+                    + "isin TEXT, description TEXT, closing_price NUMERIC)");
+        }
+
+        try (Connection c = DriverManager.getConnection(url)) {
+            DataMigrations.run(c);
+        }
+
+        try (Connection c = DriverManager.getConnection(url); Statement s = c.createStatement()) {
+            assertEquals(1L, number(s, "SELECT COUNT(*) FROM market_share_price"));
+            assertEquals("ASIAN PAINTS LIMITED",
+                    text(s, "SELECT description FROM market_share_price WHERE isin = 'INE021A01026'"));
+            assertEquals(2468.0, number(s, "SELECT CAST(market_price AS INTEGER) FROM market_share_price"));
+            assertEquals(dec1, number(s, "SELECT price_date FROM market_share_price"));
+            assertTrue(hasColumn(s, "share_import_row", "statement_date"));
+            assertFalse(hasColumn(s, "share_holding", "description"));
+            assertFalse(hasColumn(s, "share_holding", "closing_price"));
+            assertFalse(hasColumn(s, "share_holding", "previous_description"));
+            assertFalse(hasColumn(s, "share_holding", "previous_closing_price"));
+            assertTrue(hasColumn(s, "market_price_review", "client_id"));
+        }
+    }
+
     private static String text(Statement s, String sql) throws Exception {
         try (ResultSet rs = s.executeQuery(sql)) {
             return rs.next() ? rs.getString(1) : null;
