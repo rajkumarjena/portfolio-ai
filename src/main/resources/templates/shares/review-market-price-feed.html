@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: page('Review Market Price Feed', ~{:: #content}, ~{:: #scripts})}">
+<body>
+<main id="content" th:fragment="content" class="content sh-page">
+    <div class="sc-section-head sh-head">
+        <h1>Review Market Price Feed</h1>
+        <input type="text" id="rvFilter" class="sh-filter" maxlength="100"
+               placeholder="Filter by ISIN or ISIN Description (min 3 characters)"
+               aria-label="Filter market price review records">
+    </div>
+
+    <div id="rvBanner" class="status-banner" style="display:none;"></div>
+
+    <section class="sc-section">
+        <div class="sc-grid-wrap">
+            <table class="sc-grid rv-grid" id="rvGrid">
+                <thead>
+                <tr>
+                    <th>ISIN</th>
+                    <th>ISIN Description</th>
+                    <th>Market Price</th>
+                    <th>Last Update Date</th>
+                    <th>New Date</th>
+                    <th>Accept</th>
+                    <th>Reject</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <div id="rvError" class="sc-grid-error" style="display:none;" role="alert"></div>
+        <div class="sc-grid-actions">
+            <button type="button" id="rvAcceptAll" class="primary" disabled><i data-lucide="check-check"></i>Accept All</button>
+            <button type="button" id="rvRejectAll" class="secondary" disabled><i data-lucide="x"></i>Reject All</button>
+        </div>
+    </section>
+</main>
+
+<th:block id="scripts" th:fragment="scripts">
+    <script th:src="@{/js/modules/review-market-price-feed.js}"></script>
+</th:block>
+</body>
+</html>

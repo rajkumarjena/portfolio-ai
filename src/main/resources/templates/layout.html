@@ -133,6 +133,9 @@
                             <a th:href="@{/shares/share-holding-config.html}" class="nav-link"><i data-lucide="settings"></i>Share Holding Configuration</a>
                             <a th:href="@{/shares/import-share-price.html}" class="nav-link"><i data-lucide="file-up"></i>Import Share Price</a>
                             <a th:href="@{/shares/share-holdings.html}" class="nav-link"><i data-lucide="briefcase"></i>My Share Holdings</a>
+                            <a th:href="@{/shares/market-share-price-feed.html}" class="nav-link"><i data-lucide="trending-up"></i>Market Share Price Feed</a>
+                            <a th:if="${currentUser != null and (currentUser.role() == 'ADMIN' or currentUser.role() == 'SUPERVISOR')}"
+                               th:href="@{/shares/review-market-price-feed.html}" class="nav-link"><i data-lucide="list-checks"></i>Review Market Price Feed</a>
                             <a th:href="@{/shares/share-investment-report.html}" class="nav-link"><i data-lucide="chart-no-axes-combined"></i>Share Investment Report</a>
                         </div>
                     </details>

@@ -35,18 +35,6 @@
                 </tr>
                 </thead>
                 <tbody></tbody>
-                <tfoot>
-                <!-- SHARE_V1 A.7-10: Total row in bold, larger font and different color -->
-                <tr class="sh-total-row">
-                    <td colspan="10">
-                        <div class="sh-total-items">
-                            <span>Investment: <strong id="shTotalInvestment">0.00</strong></span>
-                            <span>Current Value: <strong id="shTotalValue">0.00</strong></span>
-                            <span>Return %: <strong id="shTotalReturn">0.00%</strong></span>
-                        </div>
-                    </td>
-                </tr>
-                </tfoot>
             </table>
         </div>
         <div id="shGridError" class="sc-grid-error" style="display:none;" role="alert"></div>
@@ -54,6 +42,14 @@
             <!-- SHARE_V2 3: one button saves new and modified rows -->
             <button type="button" id="shSave" class="primary"><i data-lucide="save"></i>Add and Save Changes</button>
             <button type="button" id="shRefresh"><i data-lucide="refresh-cw"></i>Refresh</button>
+        </div>
+        <!-- SHARE_V6 17: totals moved below Add and Save Changes, before Investor Mapping -->
+        <div class="sh-totals-panel">
+            <div class="sh-total-items">
+                <span>Investment: <strong id="shTotalInvestment">0.00</strong></span>
+                <span>Current Value: <strong id="shTotalValue">0.00</strong></span>
+                <span>Return %: <strong id="shTotalReturn">0.00%</strong></span>
+            </div>
         </div>
     </section>
 

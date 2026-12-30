@@ -21,11 +21,13 @@ import java.time.Instant;
 /**
  * SHARE_V1 A: one stock in the My Share Holdings entry grid.
  *
- * <p>The values shown in the grid are the main columns. When the Import Share
- * Price screen moves a record into the grid, the row waits for the user's
- * Accept or Reject: {@code pendingType} is INSERT or UPDATE, and for an UPDATE
- * the previous accepted values are kept in the {@code previous*} columns so
- * Reject can put them back.</p>
+ * <p>The ISIN Description and Closing Price are not stored here (SHARE_V6 10):
+ * both come from the central Market Share Price Feed table by ISIN.</p>
+ *
+ * <p>When the Import Share Price screen moves a record into the grid, the row
+ * waits for the user's Accept or Reject: {@code pendingType} is INSERT or
+ * UPDATE, and for an UPDATE the previous accepted balances are kept in the
+ * {@code previous*} columns so Reject can put them back.</p>
  */
 @Entity
 @Table(name = "share_holding")
@@ -46,9 +48,6 @@ public class ShareHolding {
     @Column(length = 255)
     private String isin;
 
-    @Column(length = 500)
-    private String description;
-
     @Column(precision = 19, scale = 4)
     private BigDecimal currentBalance;
 
@@ -58,25 +57,16 @@ public class ShareHolding {
     @Column(precision = 19, scale = 4)
     private BigDecimal avgBuyPrice;
 
-    @Column(precision = 19, scale = 4)
-    private BigDecimal closingPrice;
-
     /** SHARE_V1 A.12/13: INSERT or UPDATE waiting for Accept / Reject; null when settled. */
     @Column(length = 10)
     private String pendingType;
 
     /** Accepted values saved while an UPDATE waits for review (Reject restores them). */
-    @Column(length = 500)
-    private String previousDescription;
-
     @Column(precision = 19, scale = 4)
     private BigDecimal previousCurrentBalance;
 
     @Column(precision = 19, scale = 4)
     private BigDecimal previousPledgeBalance;
-
-    @Column(precision = 19, scale = 4)
-    private BigDecimal previousClosingPrice;
 
     private Instant createdAt;
 

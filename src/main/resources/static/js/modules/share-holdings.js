@@ -83,7 +83,7 @@
             <td><input class="sh-num sh-bal" type="text" inputmode="numeric" value="${esc(fmtInput(row.currentBalance))}" aria-label="Current balance"></td>
             <td><input class="sh-num sh-pledge" type="text" inputmode="numeric" value="${esc(fmtInput(row.pledgeBalance))}" aria-label="Pledge balance"></td>
             <td><input class="sh-num sh-avg" type="text" inputmode="decimal" value="${esc(fmtInput(row.avgBuyPrice))}" aria-label="AVG buy price"></td>
-            <td><input class="sh-num sh-close" type="text" inputmode="decimal" value="${esc(fmtInput(row.closingPrice))}" aria-label="Closing price"></td>
+            <td><input class="sh-num sh-close" type="text" value="${esc(fmtInput(row.closingPrice))}" disabled title="Closing Price comes from Market Share Price Feed" aria-label="Closing price"></td>
             <td class="sh-value amt">0.00</td>
             <td><button type="button" class="small good sh-tick sh-accept" ${pending ? '' : 'disabled'}
                     title="Accept" aria-label="Accept change">&#10003;</button></td>

@@ -1,5 +1,8 @@
 package com.artech.portfolio.share.service;
 
+import com.artech.portfolio.share.dto.MarketPriceReviewRowView;
+import com.artech.portfolio.share.dto.MarketPriceRowView;
+import com.artech.portfolio.share.dto.MarketPriceUpdateRequest;
 import com.artech.portfolio.share.dto.ShareDematAccountRequest;
 import com.artech.portfolio.share.dto.ShareDematAccountView;
 import com.artech.portfolio.share.dto.ShareHoldingRequest;
@@ -66,4 +69,25 @@ public interface ShareService {
 
     /** SHARE_V4 #5: Shares investment vs current value report. */
     InvestmentReportView investmentReport(Long investorId, LocalDate from, LocalDate to);
+
+    /** SHARE_V6 13/14: Market Share Price Feed grid for the signed-in client. */
+    List<MarketPriceRowView> marketPriceFeed();
+
+    /** SHARE_V6 6: sends the client's changed prices to Review Market Price Feed. */
+    List<MarketPriceRowView> saveMarketPrices(List<MarketPriceUpdateRequest> requests);
+
+    /** SHARE_V6 7: pending price updates for a Supervisor or Admin reviewer. */
+    List<MarketPriceReviewRowView> marketPriceReviewFeed();
+
+    /** SHARE_V6 6/7: accepts one pending price update and updates the global price. */
+    List<MarketPriceReviewRowView> acceptMarketPriceReview(String isin, Long clientId);
+
+    /** SHARE_V6 6/7: rejects one pending price update. */
+    List<MarketPriceReviewRowView> rejectMarketPriceReview(String isin, Long clientId);
+
+    /** SHARE_V6 7: accepts every pending price update. */
+    List<MarketPriceReviewRowView> acceptAllMarketPriceReviews();
+
+    /** SHARE_V6 7: rejects every pending price update. */
+    List<MarketPriceReviewRowView> rejectAllMarketPriceReviews();
 }

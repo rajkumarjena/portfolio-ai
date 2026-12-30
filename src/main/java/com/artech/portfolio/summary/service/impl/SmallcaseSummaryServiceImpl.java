@@ -11,7 +11,11 @@ import com.artech.portfolio.smallcase.repository.SmallcaseInvestorRepository;
 import com.artech.portfolio.smallcase.repository.SmallcaseRepository;
 import com.artech.portfolio.smallcase.repository.SmallcaseTransactionRepository;
 import com.artech.portfolio.smallcase.util.SmallcaseCalculator;
+import com.artech.portfolio.share.entity.MarketPriceReview;
+import com.artech.portfolio.share.entity.MarketSharePrice;
 import com.artech.portfolio.share.entity.ShareHolding;
+import com.artech.portfolio.share.repository.MarketPriceReviewRepository;
+import com.artech.portfolio.share.repository.MarketSharePriceRepository;
 import com.artech.portfolio.share.repository.ShareHoldingRepository;
 import com.artech.portfolio.summary.dto.SmallcaseWidgetRow;
 import com.artech.portfolio.summary.dto.SmallcaseWidgetView;
@@ -25,7 +29,9 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -49,6 +55,8 @@ public class SmallcaseSummaryServiceImpl implements SmallcaseSummaryService {
     private final SmallcaseInvestorRepository investorRepository;
     private final SmallcaseTransactionRepository transactionRepository;
     private final ShareHoldingRepository shareHoldingRepository;
+    private final MarketSharePriceRepository marketPriceRepository;
+    private final MarketPriceReviewRepository marketPriceReviewRepository;
     private final CurrentUserService currentUserService;
     private final Clock clock;
 
@@ -56,12 +64,16 @@ public class SmallcaseSummaryServiceImpl implements SmallcaseSummaryService {
                                        SmallcaseInvestorRepository investorRepository,
                                        SmallcaseTransactionRepository transactionRepository,
                                        ShareHoldingRepository shareHoldingRepository,
+                                       MarketSharePriceRepository marketPriceRepository,
+                                       MarketPriceReviewRepository marketPriceReviewRepository,
                                        CurrentUserService currentUserService,
                                        Clock clock) {
         this.smallcaseRepository = smallcaseRepository;
         this.investorRepository = investorRepository;
         this.transactionRepository = transactionRepository;
         this.shareHoldingRepository = shareHoldingRepository;
+        this.marketPriceRepository = marketPriceRepository;
+        this.marketPriceReviewRepository = marketPriceReviewRepository;
         this.currentUserService = currentUserService;
         this.clock = clock;
     }
@@ -186,17 +198,36 @@ public class SmallcaseSummaryServiceImpl implements SmallcaseSummaryService {
                 ? BigDecimal.ZERO : report.getHeader().getCurrentValue();
     }
 
-    /** Share Holding totals for one client: [investment, current value]. */
+    /**
+     * Share Holding totals for one client: [investment, current value].
+     * SHARE_V6: Closing Price comes from the Market Share Price Feed, joined
+     * with that client's pending Review Market Price Feed price.
+     */
     private double[] shareTotals(Long clientId) {
         BigDecimal investment = BigDecimal.ZERO;
         BigDecimal currentValue = BigDecimal.ZERO;
+        Map<String, BigDecimal> prices = new HashMap<>();
+        for (MarketSharePrice price : marketPriceRepository.findAll()) {
+            if (price.getIsin() != null) {
+                prices.put(price.getIsin().toUpperCase(Locale.ROOT), price.getMarketPrice());
+            }
+        }
+        for (MarketPriceReview review : marketPriceReviewRepository
+                .findByClientIdAndStatus(clientId, MarketPriceReview.STATUS_PENDING)) {
+            if (review.getIsin() != null && review.getMarketPrice() != null) {
+                prices.put(review.getIsin().toUpperCase(Locale.ROOT), review.getMarketPrice());
+            }
+        }
         for (ShareHolding holding : shareHoldingRepository.findByClientIdOrderByIsinAscIdAsc(clientId)) {
             BigDecimal balance = holding.getCurrentBalance() == null
                     ? BigDecimal.ZERO : holding.getCurrentBalance();
             BigDecimal avg = holding.getAvgBuyPrice() == null
                     ? BigDecimal.ZERO : holding.getAvgBuyPrice();
-            BigDecimal closing = holding.getClosingPrice() == null
-                    ? BigDecimal.ZERO : holding.getClosingPrice();
+            BigDecimal closing = holding.getIsin() == null
+                    ? null : prices.get(holding.getIsin().toUpperCase(Locale.ROOT));
+            if (closing == null) {
+                closing = BigDecimal.ZERO;
+            }
             investment = investment.add(avg.multiply(balance));
             currentValue = currentValue.add(balance.multiply(closing));
         }

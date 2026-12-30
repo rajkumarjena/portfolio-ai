@@ -4,6 +4,9 @@ import com.artech.portfolio.auth.service.CurrentUserService;
 import com.artech.portfolio.client.dto.ClientOptionView;
 import com.artech.portfolio.client.entity.Client;
 import com.artech.portfolio.client.util.FamilyClients;
+import com.artech.portfolio.share.dto.MarketPriceReviewRowView;
+import com.artech.portfolio.share.dto.MarketPriceRowView;
+import com.artech.portfolio.share.dto.MarketPriceUpdateRequest;
 import com.artech.portfolio.share.dto.ShareDematAccountRequest;
 import com.artech.portfolio.share.dto.ShareDematAccountView;
 import com.artech.portfolio.share.dto.ShareDematInvestorRequest;
@@ -23,9 +26,14 @@ import com.artech.portfolio.share.entity.ShareDematAccount;
 import com.artech.portfolio.share.entity.ShareDematInvestor;
 import com.artech.portfolio.share.entity.ShareHolding;
 import com.artech.portfolio.share.entity.ShareHoldingInvestor;
+import com.artech.portfolio.share.entity.MarketPriceReview;
+import com.artech.portfolio.share.entity.MarketSharePrice;
 import com.artech.portfolio.share.entity.ShareImportRow;
 import com.artech.portfolio.share.parser.CdslHoldingParser;
 import com.artech.portfolio.share.parser.ParsedHolding;
+import com.artech.portfolio.share.parser.ParsedReport;
+import com.artech.portfolio.share.repository.MarketPriceReviewRepository;
+import com.artech.portfolio.share.repository.MarketSharePriceRepository;
 import com.artech.portfolio.share.repository.ShareDematAccountRepository;
 import com.artech.portfolio.share.repository.ShareDematInvestorRepository;
 import com.artech.portfolio.share.repository.ShareHoldingInvestorRepository;
@@ -70,12 +78,15 @@ public class ShareServiceImpl implements ShareService {
     private static final String DUPLICATE_ISIN = "A stock with this ISIN is already in the grid";
     private static final String HOLDING_TYPE_PRIMARY = "Primary Market(IPO)";
     private static final String HOLDING_TYPE_SECONDARY = "Secondary Market";
+    private static final int REVIEW_RETENTION_DAYS = 30;
 
     private final ShareHoldingRepository holdingRepository;
     private final ShareImportRowRepository importRowRepository;
     private final ShareDematAccountRepository dematAccountRepository;
     private final ShareDematInvestorRepository dematInvestorRepository;
     private final ShareHoldingInvestorRepository holdingInvestorRepository;
+    private final MarketSharePriceRepository marketPriceRepository;
+    private final MarketPriceReviewRepository reviewRepository;
     private final CdslHoldingParser parser;
     private final CurrentUserService currentUserService;
     private final Clock clock;
@@ -85,6 +96,8 @@ public class ShareServiceImpl implements ShareService {
                             ShareDematAccountRepository dematAccountRepository,
                             ShareDematInvestorRepository dematInvestorRepository,
                             ShareHoldingInvestorRepository holdingInvestorRepository,
+                            MarketSharePriceRepository marketPriceRepository,
+                            MarketPriceReviewRepository reviewRepository,
                             CdslHoldingParser parser,
                             CurrentUserService currentUserService,
                             Clock clock) {
@@ -93,6 +106,8 @@ public class ShareServiceImpl implements ShareService {
         this.dematAccountRepository = dematAccountRepository;
         this.dematInvestorRepository = dematInvestorRepository;
         this.holdingInvestorRepository = holdingInvestorRepository;
+        this.marketPriceRepository = marketPriceRepository;
+        this.reviewRepository = reviewRepository;
         this.parser = parser;
         this.currentUserService = currentUserService;
         this.clock = clock;
@@ -119,15 +134,15 @@ public class ShareServiceImpl implements ShareService {
         if (holdingRepository.findByClientIdAndIsin(me.getId(), isin).isPresent()) {
             throw new IllegalArgumentException(withStock(DUPLICATE_ISIN, context));
         }
+        BigDecimal closingPrice = amount(context, "Closing Price", request.getClosingPrice(), true, false);
+        Instant now = Instant.now(clock);
+        applyHoldingMarketPrice(me.getId(), isin, request.getDescription(), closingPrice);
         ShareHolding holding = new ShareHolding();
         holding.setClient(me);
         holding.setIsin(isin);
-        holding.setDescription(trimToNull(request.getDescription()));
         holding.setCurrentBalance(amount(context, "Current Balance", request.getCurrentBalance(), true, true));
         holding.setPledgeBalance(amount(context, "Pledge Balance", request.getPledgeBalance(), false, true));
         holding.setAvgBuyPrice(amount(context, "AVG Buy Price", request.getAvgBuyPrice(), true, false));
-        holding.setClosingPrice(amount(context, "Closing Price", request.getClosingPrice(), true, false));
-        Instant now = Instant.now(clock);
         holding.setCreatedAt(now);
         holding.setUpdatedAt(now);
         holding = holdingRepository.save(holding);
@@ -161,24 +176,23 @@ public class ShareServiceImpl implements ShareService {
                         || holdingRepository.findByClientIdAndIsin(me.getId(), isin).isPresent()) {
                     throw new IllegalArgumentException(withStock(DUPLICATE_ISIN, context));
                 }
+                BigDecimal closingPrice = amount(context, "Closing Price", request.getClosingPrice(), true, false);
+                applyHoldingMarketPrice(me.getId(), isin, request.getDescription(), closingPrice);
                 ShareHolding holding = new ShareHolding();
                 holding.setClient(me);
                 holding.setIsin(isin);
-                holding.setDescription(trimToNull(request.getDescription()));
                 holding.setCurrentBalance(amount(context, "Current Balance", request.getCurrentBalance(), true, true));
                 holding.setPledgeBalance(amount(context, "Pledge Balance", request.getPledgeBalance(), false, true));
                 holding.setAvgBuyPrice(amount(context, "AVG Buy Price", request.getAvgBuyPrice(), true, false));
-                holding.setClosingPrice(amount(context, "Closing Price", request.getClosingPrice(), true, false));
                 holding.setCreatedAt(now);
                 holding.setUpdatedAt(now);
                 toSave.add(holding);
             } else {
                 ShareHolding holding = owned(me.getId(), request.getId());
-                String context = stockLabel(holding.getDescription(), holding.getIsin());
+                String context = stockLabel(marketDescription(holding.getIsin()), holding.getIsin());
                 holding.setCurrentBalance(amount(context, "Current Balance", request.getCurrentBalance(), true, true));
                 holding.setPledgeBalance(amount(context, "Pledge Balance", request.getPledgeBalance(), false, true));
                 holding.setAvgBuyPrice(amount(context, "AVG Buy Price", request.getAvgBuyPrice(), true, false));
-                holding.setClosingPrice(amount(context, "Closing Price", request.getClosingPrice(), true, false));
                 holding.setUpdatedAt(now);
                 toSave.add(holding);
             }
@@ -198,11 +212,10 @@ public class ShareServiceImpl implements ShareService {
         }
         Client me = currentUserService.requireClient();
         ShareHolding holding = owned(me.getId(), holdingId);
-        String context = stockLabel(holding.getDescription(), holding.getIsin());
+        String context = stockLabel(marketDescription(holding.getIsin()), holding.getIsin());
         holding.setCurrentBalance(amount(context, "Current Balance", request.getCurrentBalance(), true, true));
         holding.setPledgeBalance(amount(context, "Pledge Balance", request.getPledgeBalance(), false, true));
         holding.setAvgBuyPrice(amount(context, "AVG Buy Price", request.getAvgBuyPrice(), true, false));
-        holding.setClosingPrice(amount(context, "Closing Price", request.getClosingPrice(), true, false));
         holding.setUpdatedAt(Instant.now(clock));
         holdingRepository.save(holding);
         return buildView(me.getId());
@@ -241,10 +254,8 @@ public class ShareServiceImpl implements ShareService {
             deleteMappings(holding.getId());
             holdingRepository.delete(holding);
         } else if (PENDING_UPDATE.equals(holding.getPendingType())) {
-            holding.setDescription(holding.getPreviousDescription());
             holding.setCurrentBalance(holding.getPreviousCurrentBalance());
             holding.setPledgeBalance(holding.getPreviousPledgeBalance());
-            holding.setClosingPrice(holding.getPreviousClosingPrice());
             holding.setPendingType(null);
             clearPrevious(holding);
             holding.setUpdatedAt(Instant.now(clock));
@@ -270,7 +281,9 @@ public class ShareServiceImpl implements ShareService {
         Client me = currentUserService.requireClient();
         // OCR runs outside any database transaction so the single SQLite writer
         // connection is not held while the pages are read.
-        List<ParsedHolding> parsed = parser.parse(pdfBytes, dpId, clientId);
+        ParsedReport parsed = parser.parse(pdfBytes, dpId, clientId);
+        LocalDate statementDate = parsed.statementDate() != null
+                ? parsed.statementDate() : LocalDate.now(clock);
         List<ShareImportRow> previous =
                 importRowRepository.findByClientIdOrderBySortOrderAscIdAsc(me.getId());
         if (!previous.isEmpty()) {
@@ -278,7 +291,7 @@ public class ShareServiceImpl implements ShareService {
         }
         List<ShareImportRow> rows = new ArrayList<>();
         int order = 0;
-        for (ParsedHolding holding : parsed) {
+        for (ParsedHolding holding : parsed.holdings()) {
             ShareImportRow row = new ShareImportRow();
             row.setClient(me);
             row.setIsin(holding.isin());
@@ -286,6 +299,7 @@ public class ShareServiceImpl implements ShareService {
             row.setCurrentBalance(scale4(holding.currentBalance()));
             row.setPledgeBalance(scale4(holding.pledgeBalance()));
             row.setClosingPrice(scale4(holding.closingPrice()));
+            row.setStatementDate(statementDate);
             row.setSortOrder(order++);
             rows.add(row);
         }
@@ -670,6 +684,8 @@ public class ShareServiceImpl implements ShareService {
         }
         ShareDematAccount defaultAccount = primaryDematAccount(me.getId());
         ShareDematInvestor defaultInvestor = primaryInvestor(defaultAccount);
+        Map<String, MarketSharePrice> market = marketPriceMap();
+        Map<String, MarketPriceReview> pending = pendingReviewMap(me.getId());
         List<InvestmentReportRowView> rows = new ArrayList<>();
         for (ShareHolding holding :
                 holdingRepository.findByClientIdOrderByIsinAscIdAsc(me.getId())) {
@@ -678,8 +694,10 @@ public class ShareServiceImpl implements ShareService {
             if (!inRange(date, from, to)) {
                 continue;
             }
-            String label = trimToNull(holding.getDescription()) != null
-                    ? holding.getDescription() : holding.getIsin();
+            String marketDescription = descriptionFor(holding.getIsin(), market);
+            String label = trimToNull(marketDescription) != null
+                    ? marketDescription : holding.getIsin();
+            BigDecimal closingPrice = effectivePrice(holding.getIsin(), market, pending);
             List<ShareHoldingInvestor> mappings = holdingInvestorRepository
                     .findByHolding_IdOrderBySortOrderAscIdAsc(holding.getId());
             if (mappings.isEmpty() && defaultAccount != null && defaultInvestor != null) {
@@ -697,7 +715,7 @@ public class ShareServiceImpl implements ShareService {
                 BigDecimal shares = nz(holding.getCurrentBalance());
                 BigDecimal investment = nz(holding.getAvgBuyPrice()).multiply(shares)
                         .setScale(2, RoundingMode.HALF_UP);
-                BigDecimal current = nz(holding.getClosingPrice()).multiply(shares)
+                BigDecimal current = nz(closingPrice).multiply(shares)
                         .setScale(2, RoundingMode.HALF_UP);
                 rows.add(InvestmentReportCalculator.row(date, label, holding.getIsin(),
                         null, "Unassigned", investment, current));
@@ -717,7 +735,7 @@ public class ShareServiceImpl implements ShareService {
                         : mapping.getInvestor().getName();
                 BigDecimal investment = nz(holding.getAvgBuyPrice()).multiply(shares)
                         .setScale(2, RoundingMode.HALF_UP);
-                BigDecimal current = nz(holding.getClosingPrice()).multiply(shares)
+                BigDecimal current = nz(closingPrice).multiply(shares)
                         .setScale(2, RoundingMode.HALF_UP);
                 rows.add(InvestmentReportCalculator.row(date, label, holding.getIsin(),
                         invClientId, FamilyClients.name(family, invClientId, fallbackName),
@@ -734,6 +752,314 @@ public class ShareServiceImpl implements ShareService {
         return view;
     }
 
+    // ------------------------------------------- SHARE_V6 market price feed --
+
+    @Override
+    @Transactional
+    public List<MarketPriceRowView> marketPriceFeed() {
+        Client me = currentUserService.requireClient();
+        cleanupReviews();
+        return marketPriceFeedView(me.getId());
+    }
+
+    @Override
+    @Transactional
+    public List<MarketPriceRowView> saveMarketPrices(List<MarketPriceUpdateRequest> requests) {
+        Client me = currentUserService.requireClient();
+        cleanupReviews();
+        if (requests != null) {
+            LocalDate today = LocalDate.now(clock);
+            Map<String, MarketSharePrice> market = marketPriceMap();
+            Map<String, MarketPriceReview> pending = pendingReviewMap(me.getId());
+            for (MarketPriceUpdateRequest request : requests) {
+                if (request == null) {
+                    continue;
+                }
+                String isin = normalizeIsin(request.getIsin());
+                MarketSharePrice marketPrice = market.get(isin);
+                if (marketPrice == null) {
+                    throw new IllegalArgumentException("Stock not found (" + isin + ")");
+                }
+                String context = stockLabel(marketPrice.getDescription(), isin);
+                BigDecimal price = amount(context, "Market Price", request.getMarketPrice(), true, false);
+                MarketPriceReview own = pending.get(isin);
+                BigDecimal current = own != null && own.getMarketPrice() != null
+                        ? own.getMarketPrice() : marketPrice.getMarketPrice();
+                if (current != null && current.compareTo(price) == 0) {
+                    continue;
+                }
+                upsertReview(me.getId(), isin, price, marketPrice.getPriceDate(), today);
+            }
+        }
+        return marketPriceFeedView(me.getId());
+    }
+
+    @Override
+    @Transactional
+    public List<MarketPriceReviewRowView> marketPriceReviewFeed() {
+        requireReviewer();
+        cleanupReviews();
+        return reviewViews();
+    }
+
+    @Override
+    @Transactional
+    public List<MarketPriceReviewRowView> acceptMarketPriceReview(String isin, Long clientId) {
+        requireReviewer();
+        cleanupReviews();
+        String key = normalizeIsin(isin);
+        MarketPriceReview review = reviewRepository.findByIsinAndClientId(key, clientId)
+                .orElseThrow(() -> new IllegalArgumentException("Review record not found"));
+        if (MarketPriceReview.STATUS_PENDING.equals(review.getStatus())) {
+            applyAcceptedReview(review);
+        }
+        return reviewViews();
+    }
+
+    @Override
+    @Transactional
+    public List<MarketPriceReviewRowView> rejectMarketPriceReview(String isin, Long clientId) {
+        requireReviewer();
+        cleanupReviews();
+        String key = normalizeIsin(isin);
+        MarketPriceReview review = reviewRepository.findByIsinAndClientId(key, clientId)
+                .orElseThrow(() -> new IllegalArgumentException("Review record not found"));
+        if (MarketPriceReview.STATUS_PENDING.equals(review.getStatus())) {
+            review.setStatus(MarketPriceReview.STATUS_REJECTED);
+            reviewRepository.save(review);
+        }
+        return reviewViews();
+    }
+
+    @Override
+    @Transactional
+    public List<MarketPriceReviewRowView> acceptAllMarketPriceReviews() {
+        requireReviewer();
+        cleanupReviews();
+        for (MarketPriceReview review : reviewRepository
+                .findByStatusOrderByNewDateAscIsinAsc(MarketPriceReview.STATUS_PENDING)) {
+            applyAcceptedReview(review);
+        }
+        return reviewViews();
+    }
+
+    @Override
+    @Transactional
+    public List<MarketPriceReviewRowView> rejectAllMarketPriceReviews() {
+        requireReviewer();
+        cleanupReviews();
+        for (MarketPriceReview review : reviewRepository
+                .findByStatusOrderByNewDateAscIsinAsc(MarketPriceReview.STATUS_PENDING)) {
+            review.setStatus(MarketPriceReview.STATUS_REJECTED);
+            reviewRepository.save(review);
+        }
+        return reviewViews();
+    }
+
+    /** SHARE_V6 7: only Supervisor or Admin users can review market prices. */
+    private void requireReviewer() {
+        if (!currentUserService.isAdmin() && !currentUserService.hasAnyRole("SUPERVISOR")) {
+            throw new IllegalArgumentException("Only Supervisor or Admin can review market prices");
+        }
+    }
+
+    /** SHARE_V6 8: review requests older than 30 days are deleted automatically. */
+    private void cleanupReviews() {
+        LocalDate cutoff = LocalDate.now(clock).minusDays(REVIEW_RETENTION_DAYS);
+        reviewRepository.deleteByNewDateBefore(cutoff);
+    }
+
+    private List<MarketPriceRowView> marketPriceFeedView(Long clientId) {
+        Map<String, MarketPriceReview> pending = pendingReviewMap(clientId);
+        List<MarketSharePrice> prices = new ArrayList<>(marketPriceRepository.findAll());
+        prices.sort(Comparator.comparing((MarketSharePrice p) -> lower(p.getDescription()))
+                .thenComparing(p -> lower(p.getIsin())));
+        List<MarketPriceRowView> rows = new ArrayList<>();
+        for (MarketSharePrice price : prices) {
+            MarketPriceRowView row = new MarketPriceRowView();
+            row.setIsin(price.getIsin());
+            row.setDescription(price.getDescription());
+            MarketPriceReview review = pending.get(price.getIsin());
+            if (review != null) {
+                row.setMarketPrice(review.getMarketPrice());
+                row.setPending(true);
+            } else {
+                row.setMarketPrice(price.getMarketPrice());
+            }
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private List<MarketPriceReviewRowView> reviewViews() {
+        Map<String, MarketSharePrice> market = marketPriceMap();
+        List<MarketPriceReviewRowView> rows = new ArrayList<>();
+        for (MarketPriceReview review : reviewRepository
+                .findByStatusOrderByNewDateAscIsinAsc(MarketPriceReview.STATUS_PENDING)) {
+            MarketPriceReviewRowView row = new MarketPriceReviewRowView();
+            row.setIsin(review.getIsin());
+            row.setClientId(review.getClientId());
+            row.setDescription(descriptionFor(review.getIsin(), market));
+            row.setMarketPrice(review.getMarketPrice());
+            row.setLastUpdateDate(review.getLastUpdateDate());
+            row.setNewDate(review.getNewDate());
+            rows.add(row);
+        }
+        rows.sort(Comparator
+                .comparing((MarketPriceReviewRowView r) -> lower(r.getDescription()))
+                .thenComparing(r -> lower(r.getIsin())));
+        return rows;
+    }
+
+    private void applyAcceptedReview(MarketPriceReview review) {
+        MarketSharePrice market = marketPriceRepository.findById(review.getIsin())
+                .orElseGet(() -> {
+                    MarketSharePrice created = new MarketSharePrice();
+                    created.setIsin(review.getIsin());
+                    return created;
+                });
+        market.setMarketPrice(review.getMarketPrice());
+        if (review.getNewDate() != null) {
+            market.setPriceDate(review.getNewDate());
+        }
+        marketPriceRepository.save(market);
+        review.setStatus(MarketPriceReview.STATUS_ACCEPTED);
+        reviewRepository.save(review);
+    }
+
+    private Map<String, MarketSharePrice> marketPriceMap() {
+        Map<String, MarketSharePrice> map = new HashMap<>();
+        for (MarketSharePrice price : marketPriceRepository.findAll()) {
+            if (price.getIsin() != null) {
+                map.put(price.getIsin().toUpperCase(Locale.ROOT), price);
+            }
+        }
+        return map;
+    }
+
+    private Map<String, MarketPriceReview> pendingReviewMap(Long clientId) {
+        Map<String, MarketPriceReview> map = new HashMap<>();
+        for (MarketPriceReview review : reviewRepository
+                .findByClientIdAndStatus(clientId, MarketPriceReview.STATUS_PENDING)) {
+            if (review.getIsin() != null) {
+                map.put(review.getIsin().toUpperCase(Locale.ROOT), review);
+            }
+        }
+        return map;
+    }
+
+    private static String descriptionFor(String isin, Map<String, MarketSharePrice> market) {
+        if (isin == null) {
+            return null;
+        }
+        MarketSharePrice price = market.get(isin.toUpperCase(Locale.ROOT));
+        return price == null ? null : price.getDescription();
+    }
+
+    /** SHARE_V6 13/14: client pending price first, else the global market price. */
+    private static BigDecimal effectivePrice(String isin, Map<String, MarketSharePrice> market,
+                                             Map<String, MarketPriceReview> pending) {
+        if (isin == null) {
+            return ZERO_4;
+        }
+        String key = isin.toUpperCase(Locale.ROOT);
+        MarketPriceReview review = pending.get(key);
+        if (review != null && review.getMarketPrice() != null) {
+            return review.getMarketPrice();
+        }
+        MarketSharePrice price = market.get(key);
+        return price == null || price.getMarketPrice() == null ? ZERO_4 : price.getMarketPrice();
+    }
+
+    private String marketDescription(String isin) {
+        if (isin == null) {
+            return null;
+        }
+        return marketPriceRepository.findById(isin.toUpperCase(Locale.ROOT))
+                .map(MarketSharePrice::getDescription).orElse(null);
+    }
+
+    /**
+     * SHARE_V6 3: a new holding adds its ISIN, description and price to the
+     * Market Share Price Feed directly. An existing ISIN price change becomes a
+     * review request for this client only.
+     */
+    private void applyHoldingMarketPrice(Long clientId, String isin, String description,
+                                         BigDecimal price) {
+        MarketSharePrice market = marketPriceRepository.findById(isin).orElse(null);
+        LocalDate today = LocalDate.now(clock);
+        if (market == null) {
+            market = new MarketSharePrice();
+            market.setIsin(isin);
+            market.setDescription(trimToNull(description));
+            market.setMarketPrice(price);
+            market.setPriceDate(today);
+            marketPriceRepository.save(market);
+            return;
+        }
+        if (trimToNull(market.getDescription()) == null && trimToNull(description) != null) {
+            market.setDescription(trimToNull(description));
+            marketPriceRepository.save(market);
+        }
+        MarketPriceReview own = reviewRepository.findByIsinAndClientId(isin, clientId).orElse(null);
+        BigDecimal current = own != null
+                && MarketPriceReview.STATUS_PENDING.equals(own.getStatus())
+                && own.getMarketPrice() != null
+                ? own.getMarketPrice() : market.getMarketPrice();
+        if (current == null || current.compareTo(price) != 0) {
+            upsertReview(clientId, isin, price, market.getPriceDate(), today);
+        }
+    }
+
+    private void upsertReview(Long clientId, String isin, BigDecimal price,
+                              LocalDate lastUpdateDate, LocalDate newDate) {
+        MarketPriceReview review = reviewRepository.findByIsinAndClientId(isin, clientId)
+                .orElseGet(() -> {
+                    MarketPriceReview created = new MarketPriceReview();
+                    created.setIsin(isin);
+                    created.setClientId(clientId);
+                    return created;
+                });
+        review.setMarketPrice(price);
+        review.setLastUpdateDate(lastUpdateDate);
+        review.setNewDate(newDate);
+        review.setStatus(MarketPriceReview.STATUS_PENDING);
+        reviewRepository.save(review);
+    }
+
+    /**
+     * SHARE_V6 4/11: an accepted CDSL import row adds a new ISIN to the Market
+     * Share Price Feed directly, or updates an existing ISIN price only when
+     * the CDSL statement date is newer than the recorded price date.
+     */
+    private void applyImportRowToMarket(ShareImportRow row) {
+        String isin = normalizeIsin(row.getIsin());
+        BigDecimal price = row.getClosingPrice();
+        if (price == null) {
+            return;
+        }
+        LocalDate reportDate = row.getStatementDate() != null
+                ? row.getStatementDate() : LocalDate.now(clock);
+        MarketSharePrice market = marketPriceRepository.findById(isin).orElse(null);
+        if (market == null) {
+            market = new MarketSharePrice();
+            market.setIsin(isin);
+            market.setDescription(trimToNull(row.getDescription()));
+            market.setMarketPrice(price);
+            market.setPriceDate(reportDate);
+            marketPriceRepository.save(market);
+            return;
+        }
+        if (trimToNull(market.getDescription()) == null && trimToNull(row.getDescription()) != null) {
+            market.setDescription(trimToNull(row.getDescription()));
+        }
+        if (market.getPriceDate() == null || reportDate.isAfter(market.getPriceDate())) {
+            market.setMarketPrice(price);
+            market.setPriceDate(reportDate);
+        }
+        marketPriceRepository.save(market);
+    }
+
     // ------------------------------------------------------------- helpers --
 
     /**
@@ -741,20 +1067,21 @@ public class ShareServiceImpl implements ShareService {
      * Holdings as a highlighted INSERT or UPDATE row waiting for review there.
      */
     private void acceptRowIntoHoldings(Long clientId, ShareImportRow row, Instant now) {
-        String context = stockLabel(row.getDescription(), row.getIsin());
+        String isin = normalizeIsin(row.getIsin());
+        row.setIsin(isin);
+        String context = stockLabel(row.getDescription(), isin);
         row.setCurrentBalance(amount(context, "Current Balance", row.getCurrentBalance(), true, true));
         row.setPledgeBalance(amount(context, "Pledge Balance", row.getPledgeBalance(), true, true));
         row.setClosingPrice(amount(context, "Closing Price", row.getClosingPrice(), true, false));
+        applyImportRowToMarket(row);
         ShareHolding holding = holdingRepository
-                .findByClientIdAndIsin(clientId, row.getIsin()).orElse(null);
+                .findByClientIdAndIsin(clientId, isin).orElse(null);
         if (holding == null) {
             holding = new ShareHolding();
             holding.setClient(row.getClient());
-            holding.setIsin(row.getIsin());
-            holding.setDescription(row.getDescription());
+            holding.setIsin(isin);
             holding.setCurrentBalance(row.getCurrentBalance());
             holding.setPledgeBalance(row.getPledgeBalance());
-            holding.setClosingPrice(row.getClosingPrice());
             holding.setAvgBuyPrice(ZERO_4);
             holding.setPendingType(PENDING_INSERT);
             holding.setCreatedAt(now);
@@ -764,21 +1091,15 @@ public class ShareServiceImpl implements ShareService {
         } else if (differs(holding, row)) {
             if (PENDING_INSERT.equals(holding.getPendingType())) {
                 // still a new stock waiting for review: keep it an INSERT
-                holding.setDescription(row.getDescription());
                 holding.setCurrentBalance(row.getCurrentBalance());
                 holding.setPledgeBalance(row.getPledgeBalance());
-                holding.setClosingPrice(row.getClosingPrice());
             } else {
                 if (!PENDING_UPDATE.equals(holding.getPendingType())) {
-                    holding.setPreviousDescription(holding.getDescription());
                     holding.setPreviousCurrentBalance(holding.getCurrentBalance());
                     holding.setPreviousPledgeBalance(holding.getPledgeBalance());
-                    holding.setPreviousClosingPrice(holding.getClosingPrice());
                 }
-                holding.setDescription(row.getDescription());
                 holding.setCurrentBalance(row.getCurrentBalance());
                 holding.setPledgeBalance(row.getPledgeBalance());
-                holding.setClosingPrice(row.getClosingPrice());
                 holding.setPendingType(PENDING_UPDATE);
             }
             holding.setUpdatedAt(now);
@@ -791,14 +1112,16 @@ public class ShareServiceImpl implements ShareService {
         ShareHoldingsView view = new ShareHoldingsView();
         BigDecimal investment = BigDecimal.ZERO;
         BigDecimal currentValue = BigDecimal.ZERO;
+        Map<String, MarketSharePrice> market = marketPriceMap();
+        Map<String, MarketPriceReview> pending = pendingReviewMap(clientId);
         // SHARE_V3 1: My Share Holdings grid shows rows in ascending ISIN Description order.
         List<ShareHolding> holdings =
                 new ArrayList<>(holdingRepository.findByClientIdOrderByIsinAscIdAsc(clientId));
         holdings.sort(Comparator
-                .comparing((ShareHolding h) -> lower(h.getDescription()))
+                .comparing((ShareHolding h) -> lower(descriptionFor(h.getIsin(), market)))
                 .thenComparing(h -> lower(h.getIsin())));
         for (ShareHolding holding : holdings) {
-            ShareHoldingRowView row = holdingRow(holding);
+            ShareHoldingRowView row = holdingRow(holding, market, pending);
             view.getRows().add(row);
             investment = investment.add(nz(row.getAvgBuyPrice()).multiply(nz(row.getCurrentBalance())));
             currentValue = currentValue.add(nz(row.getValue()));
@@ -817,16 +1140,19 @@ public class ShareServiceImpl implements ShareService {
         return view;
     }
 
-    private ShareHoldingRowView holdingRow(ShareHolding holding) {
+    private ShareHoldingRowView holdingRow(ShareHolding holding,
+                                            Map<String, MarketSharePrice> market,
+                                            Map<String, MarketPriceReview> pending) {
         ShareHoldingRowView row = new ShareHoldingRowView();
         row.setId(holding.getId());
         row.setIsin(holding.getIsin());
-        row.setDescription(holding.getDescription());
+        row.setDescription(descriptionFor(holding.getIsin(), market));
         row.setCurrentBalance(holding.getCurrentBalance());
         row.setPledgeBalance(holding.getPledgeBalance());
         row.setAvgBuyPrice(holding.getAvgBuyPrice());
-        row.setClosingPrice(holding.getClosingPrice());
-        row.setValue(value(holding.getCurrentBalance(), holding.getClosingPrice()));
+        BigDecimal closingPrice = effectivePrice(holding.getIsin(), market, pending);
+        row.setClosingPrice(closingPrice);
+        row.setValue(value(holding.getCurrentBalance(), closingPrice));
         row.setPending(holding.getPendingType() != null);
         row.setPendingType(holding.getPendingType());
         return row;
@@ -875,17 +1201,8 @@ public class ShareServiceImpl implements ShareService {
     }
 
     private static boolean differs(ShareHolding holding, ShareImportRow row) {
-        if (!sameText(holding.getDescription(), row.getDescription())) {
-            return true;
-        }
         return !sameNumber(holding.getCurrentBalance(), row.getCurrentBalance())
-                || !sameNumber(holding.getPledgeBalance(), row.getPledgeBalance())
-                || !sameNumber(holding.getClosingPrice(), row.getClosingPrice());
-    }
-
-    private static boolean sameText(String a, String b) {
-        return trimToNull(a) == null ? trimToNull(b) == null
-                : trimToNull(a).equalsIgnoreCase(trimToNull(b));
+                || !sameNumber(holding.getPledgeBalance(), row.getPledgeBalance());
     }
 
     private static boolean sameNumber(BigDecimal a, BigDecimal b) {
@@ -893,10 +1210,8 @@ public class ShareServiceImpl implements ShareService {
     }
 
     private static void clearPrevious(ShareHolding holding) {
-        holding.setPreviousDescription(null);
         holding.setPreviousCurrentBalance(null);
         holding.setPreviousPledgeBalance(null);
-        holding.setPreviousClosingPrice(null);
     }
 
     /**
@@ -1078,7 +1393,7 @@ public class ShareServiceImpl implements ShareService {
         ShareInvestorMappingView view = new ShareInvestorMappingView();
         view.setHoldingId(holding.getId());
         view.setIsin(holding.getIsin());
-        view.setDescription(holding.getDescription());
+        view.setDescription(marketDescription(holding.getIsin()));
         view.setCurrentBalance(holding.getCurrentBalance());
         view.setDematAccounts(dematAccountViews(clientId));
         List<ShareHoldingInvestor> saved =

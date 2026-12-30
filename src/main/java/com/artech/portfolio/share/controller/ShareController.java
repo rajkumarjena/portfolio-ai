@@ -1,5 +1,8 @@
 package com.artech.portfolio.share.controller;
 
+import com.artech.portfolio.share.dto.MarketPriceReviewRowView;
+import com.artech.portfolio.share.dto.MarketPriceRowView;
+import com.artech.portfolio.share.dto.MarketPriceUpdateRequest;
 import com.artech.portfolio.share.dto.ShareDematAccountRequest;
 import com.artech.portfolio.share.dto.ShareDematAccountView;
 import com.artech.portfolio.share.dto.ShareHoldingRequest;
@@ -184,6 +187,49 @@ public class ShareController {
     public ShareInvestorMappingView saveInvestorMapping(@PathVariable Long id,
                                                         @RequestBody ShareInvestorMappingRequest request) {
         return shareService.saveInvestorMapping(id, request);
+    }
+
+    // ------------------------------------------- SHARE_V6 market price feed --
+
+    /** SHARE_V6: Market Share Price Feed grid for the signed-in client. */
+    @GetMapping("/market-prices")
+    public List<MarketPriceRowView> marketPrices() {
+        return shareService.marketPriceFeed();
+    }
+
+    /** SHARE_V6 6: sends changed prices to Review Market Price Feed. */
+    @PutMapping("/market-prices")
+    public List<MarketPriceRowView> saveMarketPrices(
+            @RequestBody(required = false) List<MarketPriceUpdateRequest> requests) {
+        return shareService.saveMarketPrices(requests);
+    }
+
+    /** SHARE_V6 7: pending price updates - Supervisor or Admin only. */
+    @GetMapping("/market-prices/review")
+    public List<MarketPriceReviewRowView> marketPriceReview() {
+        return shareService.marketPriceReviewFeed();
+    }
+
+    @PostMapping("/market-prices/review/{isin}/{clientId}/accept")
+    public List<MarketPriceReviewRowView> acceptMarketPriceReview(@PathVariable String isin,
+                                                                  @PathVariable Long clientId) {
+        return shareService.acceptMarketPriceReview(isin, clientId);
+    }
+
+    @PostMapping("/market-prices/review/{isin}/{clientId}/reject")
+    public List<MarketPriceReviewRowView> rejectMarketPriceReview(@PathVariable String isin,
+                                                                  @PathVariable Long clientId) {
+        return shareService.rejectMarketPriceReview(isin, clientId);
+    }
+
+    @PostMapping("/market-prices/review/accept-all")
+    public List<MarketPriceReviewRowView> acceptAllMarketPriceReviews() {
+        return shareService.acceptAllMarketPriceReviews();
+    }
+
+    @PostMapping("/market-prices/review/reject-all")
+    public List<MarketPriceReviewRowView> rejectAllMarketPriceReviews() {
+        return shareService.rejectAllMarketPriceReviews();
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
