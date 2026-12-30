@@ -31,7 +31,7 @@ public class CredentialAudit {
     @Column(name = "performed_at")
     private LocalDateTime performedAt;
 
-    /** PAN of the signed-in user who performed the action. */
-    @Column(name = "performed_by", length = 20)
-    private String performedBy;
+    /** Id of the signed-in client who performed the action. */
+    @Column(name = "performed_by_client_id")
+    private Long performedByClientId;
 }

@@ -25,10 +25,7 @@
   }
 
   function clientDisplay(row) {
-    if (row.clientName && row.clientPan) return row.clientName + ' [' + row.clientPan + ']';
-    if (row.clientName) return row.clientName;
-    if (row.clientPan) return row.clientPan;
-    return '-';
+    return row.clientName || '-';
   }
 
   function renderTable(rows) {

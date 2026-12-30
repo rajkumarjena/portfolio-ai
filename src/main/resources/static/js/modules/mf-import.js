@@ -48,9 +48,15 @@ document.getElementById('uploadForm').addEventListener('submit', async function 
     const error = document.getElementById('uploadError');
     const status = document.getElementById('uploadStatus');
     if (!input.files.length) { showError(error, 'Choose a KFINTECH report file first'); return; }
+    const pan = document.getElementById('reportPan').value.trim().toUpperCase();
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) {
+        showError(error, 'Enter the PAN printed on the statement (format ABCDE1234F)');
+        return;
+    }
 
     const fd = new FormData();
     fd.append('file', input.files[0]);
+    fd.append('pan', pan);
     const password = document.getElementById('reportPassword').value;
     if (password) fd.append('password', password);
 

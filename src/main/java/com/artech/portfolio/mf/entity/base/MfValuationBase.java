@@ -28,8 +28,8 @@ public abstract class MfValuationBase {
     @Column(name = "scheme_id", nullable = false)
     private Long schemeId;
 
-    @Column(name = "owner_pan", nullable = false, length = 20)
-    private String ownerPan;
+    @Column(name = "client_id", nullable = false)
+    private Long clientId;
 
     /** "NAV on 23-OCT-2026" / "Market Value on 23-OCT-2026". */
     @Column(name = "value_date")

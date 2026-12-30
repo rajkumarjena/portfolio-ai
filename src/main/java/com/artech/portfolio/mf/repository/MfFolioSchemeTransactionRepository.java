@@ -14,19 +14,19 @@ import java.util.List;
 /** Accepted ledger rows (MF.md 7g/10). */
 public interface MfFolioSchemeTransactionRepository extends JpaRepository<MfFolioSchemeTransaction, Long> {
 
-    List<MfFolioSchemeTransaction> findByOwnerPan(String ownerPan);
+    List<MfFolioSchemeTransaction> findByClientId(Long clientId);
 
     /**
-     * MFR_V11 #3: the whole ledger of one owner scope (the user's PAN or the
-     * user plus his family members), loaded in a single query so the widget
-     * walks it once instead of running one query per period and per scheme.
+     * MFR_V11 #3: the whole ledger of one owner scope (a client or the client
+     * plus family members), loaded in a single query so the widget walks it
+     * once instead of running one query per period and per scheme.
      */
-    List<MfFolioSchemeTransaction> findByOwnerPanIn(Collection<String> ownerPans);
+    List<MfFolioSchemeTransaction> findByClientIdIn(Collection<Long> clientIds);
 
     List<MfFolioSchemeTransaction> findBySchemeIdIn(Collection<Long> schemeIds);
 
-    List<MfFolioSchemeTransaction> findByOwnerPanAndSchemeIdInOrderByTxnDateDescIdDesc(
-            String ownerPan, Collection<Long> schemeIds);
+    List<MfFolioSchemeTransaction> findByClientIdAndSchemeIdInOrderByTxnDateDescIdDesc(
+            Long clientId, Collection<Long> schemeIds);
 
     /**
      * MFR_V9 3-6: the ledger inside one (inclusive) date range, newest first -
@@ -34,15 +34,15 @@ public interface MfFolioSchemeTransactionRepository extends JpaRepository<MfFoli
      * the list. The bounds are never null (callers pass the sentinels), so the
      * query stays a plain index-friendly range scan.
      */
-    @Query("select t from MfFolioSchemeTransaction t where t.ownerPan = :pan "
+    @Query("select t from MfFolioSchemeTransaction t where t.clientId = :clientId "
             + "and t.txnDate >= :from and t.txnDate <= :to "
             + "order by t.txnDate desc, t.id desc")
-    List<MfFolioSchemeTransaction> findForOwnerBetween(@Param("pan") String pan,
-                                                       @Param("from") LocalDate from,
-                                                       @Param("to") LocalDate to);
+    List<MfFolioSchemeTransaction> findForClientBetween(@Param("clientId") Long clientId,
+                                                        @Param("from") LocalDate from,
+                                                        @Param("to") LocalDate to);
 
     @Modifying
     @Transactional
-    @Query("delete from MfFolioSchemeTransaction t where t.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfFolioSchemeTransaction t where t.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

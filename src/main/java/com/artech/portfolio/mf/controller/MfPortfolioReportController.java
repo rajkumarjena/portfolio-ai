@@ -46,7 +46,7 @@ public class MfPortfolioReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Long amcId) {
-        return report.summary(ownerPan(), from, to, amcId);
+        return report.summary(ownerClientId(), from, to, amcId);
     }
 
     @GetMapping("/transactions")
@@ -58,7 +58,7 @@ public class MfPortfolioReportController {
             @RequestParam(required = false, name = "q") String search,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return report.transactions(ownerPan(), from, to, amcId, scheme, search, page, size);
+        return report.transactions(ownerClientId(), from, to, amcId, scheme, search, page, size);
     }
 
     @GetMapping("/{amcId}")
@@ -68,10 +68,10 @@ public class MfPortfolioReportController {
             @RequestParam(required = false) String scheme,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return report.detail(ownerPan(), amcId, from, to, scheme, page, size);
+        return report.detail(ownerClientId(), amcId, from, to, scheme, page, size);
     }
 
-    private String ownerPan() {
-        return currentUser.requireClient().getPan();
+    private Long ownerClientId() {
+        return currentUser.requireClient().getId();
     }
 }

@@ -659,8 +659,6 @@ public final class KfCasParser {
                     String v = pan.group(1).trim();
                     if (PAN_VALUE.matcher(v).matches()) {
                         folio.pan = v;
-                    } else {
-                        folio.panKyc = v;
                     }
                 } else if (kyc.find()) {
                     folio.kyc = kyc.group(1).trim();

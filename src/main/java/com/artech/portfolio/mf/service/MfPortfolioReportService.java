@@ -94,10 +94,10 @@ public class MfPortfolioReportService {
 
     // ------------------------------------------------------------- summary --
     /** AMC level report of the portfolio page (MFR_V9 3). */
-    public Map<String, Object> summary(String ownerPan, LocalDate from, LocalDate to, Long amcId) {
-        Snapshot snap = snapshot(ownerPan, from, to);
+    public Map<String, Object> summary(Long clientId, LocalDate from, LocalDate to, Long amcId) {
+        Snapshot snap = snapshot(clientId, from, to);
         boolean derived = isRanged(from, to);
-        List<MfPortfolioSummary> accepted = summaries.findByOwnerPanOrderByAmc(ownerPan).stream()
+        List<MfPortfolioSummary> accepted = summaries.findByClientIdOrderByAmc(clientId).stream()
                 .filter(row -> !row.isTotal())
                 .toList();
 
@@ -133,7 +133,7 @@ public class MfPortfolioReportService {
 
         if (!derived) {
             // the statement prints its own Total line - prefer it over our sum
-            MfPortfolioSummary printedTotal = summaries.findTotalByOwner(ownerPan).orElse(null);
+            MfPortfolioSummary printedTotal = summaries.findTotalByClient(clientId).orElse(null);
             if (printedTotal != null && amcId == null) {
                 totalCost = nullSafeAmount(printedTotal.getCostValue());
                 totalMarket = nullSafeAmount(printedTotal.getMarketValue());
@@ -149,12 +149,12 @@ public class MfPortfolioReportService {
 
     // -------------------------------------------------------------- detail --
     /** One AMC: its schemes and its ledger (MFR_V9 4/5/7). */
-    public Map<String, Object> detail(String ownerPan, Long amcId, LocalDate from, LocalDate to,
+    public Map<String, Object> detail(Long clientId, Long amcId, LocalDate from, LocalDate to,
             String schemeName, int page, int size) {
-        Snapshot snap = snapshot(ownerPan, from, to);
+        Snapshot snap = snapshot(clientId, from, to);
         boolean derived = isRanged(from, to);
         List<MfFolioScheme> amcSchemes = snap.schemesOfAmc(amcId);
-        List<MfPortfolioSummary> accepted = summaries.findHoldingsByOwnerAndAmc(ownerPan, amcId);
+        List<MfPortfolioSummary> accepted = summaries.findHoldingsByClientAndAmc(clientId, amcId);
         if (amcSchemes.isEmpty() && accepted.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Mutual fund AMC portfolio was not found.");
@@ -234,9 +234,9 @@ public class MfPortfolioReportService {
 
     // -------------------------------------------------------- transactions --
     /** Every accepted ledger row of the owner (MFR_V9 1/2). */
-    public Map<String, Object> transactions(String ownerPan, LocalDate from, LocalDate to,
+    public Map<String, Object> transactions(Long clientId, LocalDate from, LocalDate to,
             Long amcId, String schemeName, String search, int page, int size) {
-        Snapshot snap = snapshot(ownerPan, from, to);
+        Snapshot snap = snapshot(clientId, from, to);
         String schemeFilter = normalize(schemeName);
         String searchFilter = normalize(search);
         List<Entry> filtered = snap.rows.stream()
@@ -286,18 +286,18 @@ public class MfPortfolioReportService {
     }
 
     // ------------------------------------------------------------ snapshot --
-    private Snapshot snapshot(String ownerPan, LocalDate from, LocalDate to) {
+    private Snapshot snapshot(Long clientId, LocalDate from, LocalDate to) {
         Snapshot snap = new Snapshot();
-        for (MfFolio folio : folios.findByOwnerPanOrderByFolioNo(ownerPan)) {
+        for (MfFolio folio : folios.findByClientIdOrderByFolioNo(clientId)) {
             snap.folios.put(folio.getId(), folio);
         }
-        for (MfFolioScheme scheme : schemes.findByOwnerPan(ownerPan)) {
+        for (MfFolioScheme scheme : schemes.findByClientId(clientId)) {
             snap.schemes.put(scheme.getId(), scheme);
         }
         for (MfAmc amc : amcs.findAll()) {
             snap.amcs.put(amc.getId(), amc);
         }
-        snap.rows.addAll(foldStampDuty(transactions.findForOwnerBetween(ownerPan,
+        snap.rows.addAll(foldStampDuty(transactions.findForClientBetween(clientId,
                 from == null ? EARLIEST : from, to == null ? LATEST : to)));
         return snap;
     }

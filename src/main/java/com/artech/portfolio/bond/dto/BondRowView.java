@@ -28,7 +28,6 @@ public class BondRowView {
     /** Sum of the bond's cash-flow payouts + redemption amounts. */
     private double maturityAmount;
     private String clientName;
-    private String clientPan;
     /** BONDBP_V9 #2: "In Progress" or "EXECUTED". */
     private String status;
     /** BONDBP_V9 #2: "One Time Investment" or "SIP Investment". */
@@ -50,7 +49,6 @@ public class BondRowView {
                     .sum());
         if (bond.getClient() != null) {
             row.setClientName(bond.getClient().getName());
-            row.setClientPan(bond.getClient().getPan());
         }
         row.setStatus(bond.getStatus());
         row.setInvestmentType(bond.getInvestmentType());

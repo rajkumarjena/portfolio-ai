@@ -42,7 +42,7 @@ public class VaultSession {
     public static final String TOKEN_ATTRIBUTE = "VAULT_SESSION_TOKEN";
 
     private static final String SESSION_PREFIX = "sid:";
-    private static final String FALLBACK_PREFIX = "pan:";
+    private static final String FALLBACK_PREFIX = "client:";
     private static final String OWNER_SEPARATOR = "|";
     private static final Duration LIFETIME =
             Duration.ofMinutes(VaultConstants.SESSION_MINUTES);
@@ -58,19 +58,19 @@ public class VaultSession {
 
     /**
      * Key of the caller's session: this login's random token <em>and</em> the owner
-     * PAN.
+     * client id.
      *
-     * <p>Both parts matter. The token makes the entry belong to one login; the PAN
-     * makes sure that no stale token can ever open a different user's vault. Without
-     * an HTTP request (background work and tests) the prefixed PAN is the key.</p>
+     * <p>Both parts matter. The token makes the entry belong to one login; the client
+     * id makes sure that no stale token can ever open a different user's vault. Without
+     * an HTTP request (background work and tests) the prefixed client id is the key.</p>
      */
-    public synchronized String keyFor(String ownerPan) {
+    public synchronized String keyFor(String ownerKey) {
         if (RequestContextHolder.getRequestAttributes()
                 instanceof ServletRequestAttributes attributes) {
             return SESSION_PREFIX + tokenOf(attributes.getRequest().getSession(true))
-                    + OWNER_SEPARATOR + (ownerPan == null ? "" : ownerPan);
+                    + OWNER_SEPARATOR + (ownerKey == null ? "" : ownerKey);
         }
-        return FALLBACK_PREFIX + ownerPan;
+        return FALLBACK_PREFIX + ownerKey;
     }
 
     /**

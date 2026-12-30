@@ -28,8 +28,9 @@ public class MfImportBatch {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Login of the client the statement belongs to. */
-    private String pan;
+    /** Id of the client the statement belongs to. */
+    @Column(name = "client_id")
+    private Long clientId;
 
     @Column(name = "file_name")
     private String fileName;

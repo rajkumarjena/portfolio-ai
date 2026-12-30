@@ -17,6 +17,6 @@ public interface MfTmpValuationRepository extends JpaRepository<MfTmpValuation, 
 
     @Modifying
     @Transactional
-    @Query("delete from MfTmpValuation v where v.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfTmpValuation v where v.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

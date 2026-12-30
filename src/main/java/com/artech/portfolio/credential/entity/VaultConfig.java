@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
  * CRED_V2 - one row per user: the DEK wrapped by the KEK and the Argon2 salt the
  * KEK is derived from.
  *
- * <p>{@link #ownerPan} makes the vault multi-user. Every row belongs to exactly one
+ * <p>{@link #clientId} makes the vault multi-user. Every row belongs to exactly one
  * client, so one user's Master Password can only unwrap that user's DEK - a stolen
  * database still needs the matching user's Master Password for each vault.</p>
  *
@@ -33,16 +33,11 @@ public class VaultConfig {
     private Long id;
 
     /**
-     * CRED_V2: the client this vault belongs to - the signed-in PAN, never a value
+     * The client this vault belongs to - the signed-in client id, never a value
      * from the request body.
-     *
-     * <p>Nullable at the DATABASE level on purpose: Hibernate's ddl-auto=update
-     * cannot add a NOT NULL column to a table that already holds rows (the
-     * pre-CRED_V2 production row). The service always sets it and always looks a
-     * vault up by it.</p>
      */
-    @Column(name = "owner_pan", length = 20)
-    private String ownerPan;
+    @Column(name = "client_id")
+    private Long clientId;
 
     /** DEK encrypted with the KEK (AES-256-GCM, base64). */
     @Column(name = "encrypted_dek", nullable = false, length = 1024)

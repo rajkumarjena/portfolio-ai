@@ -69,15 +69,17 @@ class CredentialVaultFlowTest {
     @MockitoBean
     private CurrentUserService currentUserService;
 
-    private Client client(String pan) {
+    private Client client(String pan, long id) {
         Client client = new Client();
+        client.setId(id);
         client.setName("Test User");
         client.setPan(pan);
         return client;
     }
 
     private void signIn(String pan) {
-        when(currentUserService.requireClient()).thenReturn(client(pan));
+        long id = OWNER.equals(pan) ? 1L : 2L;
+        when(currentUserService.requireClient()).thenReturn(client(pan, id));
         when(currentUserService.currentPan()).thenReturn(pan);
     }
 
@@ -95,12 +97,12 @@ class CredentialVaultFlowTest {
         VaultStatusView afterSetup = vaultService.status();
         assertTrue(afterSetup.initialized(), "this user's vault_config row now exists");
         assertTrue(afterSetup.unlocked(), "setup leaves the vault unlocked");
-        assertEquals(1, configRepository.findByOwnerPan(OWNER).size(),
+        assertEquals(1, configRepository.findByClientId(1L).size(),
                 "the vault row is owned by the signed-in user");
 
         // -------------------------------------------------------- add credential
         CredentialView created = vaultService.create(new CredentialRequest(
-                OWNER, "Gmail", "raj@gmail.com", PASSWORD, "gmail.com", "personal mail"));
+                "Gmail", "raj@gmail.com", PASSWORD, "gmail.com", "personal mail"));
         assertNotNull(created.id());
         assertEquals("Gmail", created.appName());
 
@@ -119,7 +121,7 @@ class CredentialVaultFlowTest {
 
         // --------------------------------------------------------------- edit
         vaultService.update(created.id(), new CredentialRequest(
-                OWNER, "Gmail Work", "raj@gmail.com", "", "mail.google.com", "work"));
+                "Gmail Work", "raj@gmail.com", "", "mail.google.com", "work"));
         Credential edited = credentialRepository.findById(created.id()).orElseThrow();
         assertEquals("Gmail Work", edited.getAppName());
         assertEquals(PASSWORD, vaultService.reveal(created.id(), MASTER),
@@ -127,16 +129,17 @@ class CredentialVaultFlowTest {
 
         // Empty password on a NEW credential is refused.
         assertThrows(IllegalArgumentException.class, () -> vaultService.create(
-                new CredentialRequest(OWNER, "Zerodha", "raj123", "", null, null)));
+                new CredentialRequest("Zerodha", "raj123", "", null, null)));
 
-        // The Client PAN is never taken from the request body.
+        // The owner is always the signed-in client id; no PAN is stored.
         CredentialView zerodha = vaultService.create(
-                new CredentialRequest("not-a-pan", "Zerodha", "raj123", PASSWORD, null, null));
-        assertEquals(OWNER, zerodha.clientPan(), "the signed-in client's PAN wins");
+                new CredentialRequest("Zerodha", "raj123", PASSWORD, null, null));
+        assertEquals(1L, credentialRepository.findById(zerodha.id()).orElseThrow().getClientId(),
+                "the signed-in client id is stored");
 
         // Listing is ascending by App Name, ignoring case.
         CredentialView apple = vaultService.create(
-                new CredentialRequest(OWNER, "apple", "apple-id", PASSWORD, null, null));
+                new CredentialRequest("apple", "apple-id", PASSWORD, null, null));
         assertEquals(List.of("apple", "Gmail Work", "Zerodha"),
                 vaultService.list().stream().map(CredentialView::appName).toList(),
                 "records are listed in ascending App Name order");
@@ -145,7 +148,7 @@ class CredentialVaultFlowTest {
         vaultService.lock();
         assertFalse(vaultService.status().unlocked());
         assertThrows(IllegalStateException.class, () -> vaultService.create(
-                new CredentialRequest(OWNER, "Zerodha", "raj123", PASSWORD, null, null)),
+                new CredentialRequest("Zerodha", "raj123", PASSWORD, null, null)),
                 "a locked vault cannot encrypt a new credential");
 
         vaultService.unlock(MASTER);
@@ -212,13 +215,13 @@ class CredentialVaultFlowTest {
         assertTrue(actions.containsAll(List.of("CREATE", "UPDATE", "VIEW_PASSWORD",
                         "COPY_PASSWORD", "DELETE", "CHANGE_MASTER_PASSWORD")),
                 "every action is audited: " + actions);
-        assertTrue(audit.stream().allMatch(a -> OWNER.equals(a.getPerformedBy())
-                        || OTHER.equals(a.getPerformedBy())),
-                "the audit names the user, never the password");
+        assertTrue(audit.stream().allMatch(a -> Long.valueOf(1L).equals(a.getPerformedByClientId())
+                        || Long.valueOf(2L).equals(a.getPerformedByClientId())),
+                "the audit names the client id, never the password");
         CredentialAudit change = audit.stream()
                 .filter(a -> "CHANGE_MASTER_PASSWORD".equals(a.getActionType()))
                 .findFirst().orElseThrow();
-        assertEquals(OWNER, change.getPerformedBy());
+        assertEquals(1L, change.getPerformedByClientId());
         assertEquals(null, change.getCredentialId(), "a password change has no credential");
     }
 }

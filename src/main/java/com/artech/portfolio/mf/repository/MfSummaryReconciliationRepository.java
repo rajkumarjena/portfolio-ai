@@ -10,15 +10,15 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface MfSummaryReconciliationRepository extends JpaRepository<MfSummaryReconciliationLine, Long> {
-    List<MfSummaryReconciliationLine> findByBatchIdAndOwnerPanOrderById(Long batchId, String ownerPan);
+    List<MfSummaryReconciliationLine> findByBatchIdAndClientIdOrderById(Long batchId, Long clientId);
 
     @Modifying
     @Transactional
-    @Query("delete from MfSummaryReconciliationLine r where r.batchId = :batchId and r.ownerPan = :pan")
-    int deleteByBatch(@Param("batchId") Long batchId, @Param("pan") String pan);
+    @Query("delete from MfSummaryReconciliationLine r where r.batchId = :batchId and r.clientId = :clientId")
+    int deleteByBatch(@Param("batchId") Long batchId, @Param("clientId") Long clientId);
 
     @Modifying
     @Transactional
-    @Query("delete from MfSummaryReconciliationLine r where r.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfSummaryReconciliationLine r where r.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

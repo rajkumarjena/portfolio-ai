@@ -19,12 +19,12 @@ public interface MfFolioSchemeValuationRepository extends JpaRepository<MfFolioS
      * MFR_V11 #3: every valuation of one owner scope in a single query; the
      * widget keeps the newest NAV per scheme from the result.
      */
-    List<MfFolioSchemeValuation> findByOwnerPanIn(Collection<String> ownerPans);
+    List<MfFolioSchemeValuation> findByClientIdIn(Collection<Long> clientIds);
 
-    List<MfFolioSchemeValuation> findByOwnerPanAndSchemeIdIn(String ownerPan, Collection<Long> schemeIds);
+    List<MfFolioSchemeValuation> findByClientIdAndSchemeIdIn(Long clientId, Collection<Long> schemeIds);
 
     @Modifying
     @Transactional
-    @Query("delete from MfFolioSchemeValuation v where v.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfFolioSchemeValuation v where v.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

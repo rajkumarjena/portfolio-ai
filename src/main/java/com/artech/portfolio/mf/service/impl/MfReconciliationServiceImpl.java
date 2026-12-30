@@ -105,8 +105,8 @@ public class MfReconciliationServiceImpl implements MfReconciliationService {
     }
 
     @Override
-    public Map<String, Object> report(Long batchId, String ownerPan) {
-        return report(batchId, ownerPan, null, null);
+    public Map<String, Object> report(Long batchId, Long clientId) {
+        return report(batchId, clientId, null, null);
     }
 
     /**
@@ -114,15 +114,15 @@ public class MfReconciliationServiceImpl implements MfReconciliationService {
      * (MF_R_V2 10/11). A blank selection means "everything".
      */
     @Override
-    public Map<String, Object> report(Long batchId, String ownerPan, String amc, String scheme) {
-        MfImportBatch batch = batchRepository.findByIdAndPan(batchId, ownerPan).stream().findFirst()
+    public Map<String, Object> report(Long batchId, Long clientId, String amc, String scheme) {
+        MfImportBatch batch = batchRepository.findByIdAndClientId(batchId, clientId).stream().findFirst()
                 .orElseThrow(() -> new RuntimeException("Import " + batchId + " was not found for this client"));
 
-        Snapshot accepted = loadPermanent(ownerPan);
+        Snapshot accepted = loadPermanent(clientId);
         // MF_R_V2 4/5 - the upload whose period ends closest to today owns
         // the summary and shows every valuation it carries.
-        boolean closestToToday = isClosestToToday(batch, ownerPan);
-        Snapshot temp = loadTemporary(ownerPan);
+        boolean closestToToday = isClosestToToday(batch, clientId);
+        Snapshot temp = loadTemporary(clientId);
 
         String amcFilter = blankToNull(amc);
         String schemeFilter = blankToNull(scheme);
@@ -178,14 +178,14 @@ public class MfReconciliationServiceImpl implements MfReconciliationService {
      * summary and the valuations. This upload only wins when its end date is
      * at least as close to today as every accepted import.
      */
-    private boolean isClosestToToday(MfImportBatch batch, String ownerPan) {
+    private boolean isClosestToToday(MfImportBatch batch, Long clientId) {
         LocalDate end = batch.getReportTo();
         if (end == null) {
             return false;
         }
         LocalDate today = LocalDate.now();
         long best = Math.abs(ChronoUnit.DAYS.between(end, today));
-        for (MfImportBatch other : batchRepository.findByPanAndStatusOrderByUploadedAtDesc(ownerPan, "ACCEPTED")) {
+        for (MfImportBatch other : batchRepository.findByClientIdAndStatusOrderByUploadedAtDesc(clientId, "ACCEPTED")) {
             if (Objects.equals(other.getId(), batch.getId()) || other.getReportTo() == null) {
                 continue;
             }
@@ -367,14 +367,14 @@ public class MfReconciliationServiceImpl implements MfReconciliationService {
 
     // -------------------------------------------------------------- loading
 
-    private Snapshot loadTemporary(String ownerPan) {
+    private Snapshot loadTemporary(Long clientId) {
         Snapshot snapshot = new Snapshot();
         Map<Long, MfTmpFolio> foliosById = new HashMap<>();
-        for (MfTmpFolio folio : tmpFolioRepository.findByOwnerPanOrderByFolioNo(ownerPan)) {
+        for (MfTmpFolio folio : tmpFolioRepository.findByClientIdOrderByFolioNo(clientId)) {
             foliosById.put(folio.getId(), folio);
         }
         Map<Long, String> keyBySchemeId = new HashMap<>();
-        for (MfTmpScheme scheme : tmpSchemeRepository.findByOwnerPan(ownerPan)) {
+        for (MfTmpScheme scheme : tmpSchemeRepository.findByClientId(clientId)) {
             MfTmpFolio folio = foliosById.get(scheme.getFolioId());
             String key = schemeKey(folio == null ? null : folio.getFolioNo(), scheme.getScheme());
             keyBySchemeId.put(scheme.getId(), key);
@@ -398,14 +398,14 @@ public class MfReconciliationServiceImpl implements MfReconciliationService {
         return snapshot;
     }
 
-    private Snapshot loadPermanent(String ownerPan) {
+    private Snapshot loadPermanent(Long clientId) {
         Snapshot snapshot = new Snapshot();
         Map<Long, MfFolio> foliosById = new HashMap<>();
-        for (MfFolio folio : folioRepository.findByOwnerPanOrderByFolioNo(ownerPan)) {
+        for (MfFolio folio : folioRepository.findByClientIdOrderByFolioNo(clientId)) {
             foliosById.put(folio.getId(), folio);
         }
         Map<Long, String> keyBySchemeId = new HashMap<>();
-        for (MfFolioScheme scheme : schemeRepository.findByOwnerPan(ownerPan)) {
+        for (MfFolioScheme scheme : schemeRepository.findByClientId(clientId)) {
             MfFolio folio = foliosById.get(scheme.getFolioId());
             String key = schemeKey(folio == null ? null : folio.getFolioNo(), scheme.getScheme());
             keyBySchemeId.put(scheme.getId(), key);

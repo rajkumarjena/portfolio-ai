@@ -21,19 +21,13 @@ public class Bond {
     // CONSISTENCY.md 6: every investment row belongs to a client (the logged-in
     // user). Bound server-side from the session on save - never from the body.
     // Column stays NULL-tolerant only because SQLite cannot ALTER an existing
-    // table to NOT NULL; ownership is enforced by the service and by
-    // StartupClientBackfill for legacy rows.
+    // table to NOT NULL; ownership is enforced by the service and by the
+    // data migration module for legacy rows.
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "client_id",
             foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Client client;
-
-    /** Owner PAN, read-only convenience for the UI / reports. */
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    public String getClientPan() {
-        return client == null ? null : client.getPan();
-    }
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public String getClientName() {

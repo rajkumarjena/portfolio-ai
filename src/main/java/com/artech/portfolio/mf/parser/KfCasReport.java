@@ -1,5 +1,6 @@
 package com.artech.portfolio.mf.parser;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.ArrayList;
@@ -51,12 +52,11 @@ public class KfCasReport {
         public String folio;
         public String amc;
         public String name;
-        @JsonProperty("PAN")
+        /** In memory only, to validate the upload; never written to the parsed JSON. */
+        @JsonIgnore
         public String pan;
         @JsonProperty("KYC")
         public String kyc;
-        @JsonProperty("PANKYC")
-        public String panKyc;
         public List<Scheme> schemes = new ArrayList<>();
     }
 

@@ -23,8 +23,8 @@ public abstract class MfNomineeBase {
     @Column(name = "scheme_id", nullable = false)
     private Long schemeId;
 
-    @Column(name = "owner_pan", nullable = false, length = 20)
-    private String ownerPan;
+    @Column(name = "client_id", nullable = false)
+    private Long clientId;
 
     @Column(name = "nominee_name", length = 120)
     private String nomineeName;

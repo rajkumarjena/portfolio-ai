@@ -13,8 +13,8 @@ import java.util.List;
 /** Accepted scheme holdings (MF.md 7c). */
 public interface MfFolioSchemeRepository extends JpaRepository<MfFolioScheme, Long> {
 
-    @Query("select s from MfFolioScheme s join fetch s.folioReference where s.ownerPan = :ownerPan")
-    List<MfFolioScheme> findByOwnerPan(@Param("ownerPan") String ownerPan);
+    @Query("select s from MfFolioScheme s join fetch s.folioReference where s.clientId = :clientId")
+    List<MfFolioScheme> findByClientId(@Param("clientId") Long clientId);
 
     @Query("select s from MfFolioScheme s join fetch s.folioReference where s.folioId in :folioIds")
     List<MfFolioScheme> findByFolioIdIn(@Param("folioIds") Collection<Long> folioIds);
@@ -26,6 +26,6 @@ public interface MfFolioSchemeRepository extends JpaRepository<MfFolioScheme, Lo
 
     @Modifying
     @Transactional
-    @Query("delete from MfFolioScheme s where s.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfFolioScheme s where s.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

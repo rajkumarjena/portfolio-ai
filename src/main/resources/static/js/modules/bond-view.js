@@ -51,9 +51,7 @@
   }
 
   function rowHtml(bond, section) {
-    const client = bond.clientName || bond.clientPan
-      ? esc((bond.clientName || '') + (bond.clientPan ? ' [' + bond.clientPan + ']' : ''))
-      : '-';
+    const client = bond.clientName ? esc(bond.clientName) : '-';
     return `<tr class="row-${token(bond.status)}">
       <td class="left">${esc(bond.bondName)}</td>
       <td><span class="chip status-${token(bond.status)}">${esc(bond.status) || '-'}</span></td>
@@ -143,7 +141,7 @@
         if (!c || c.id == null) return;
         const option = document.createElement('option');
         option.value = c.id;
-        option.textContent = (c.name || '') + (c.pan ? ' [' + c.pan + ']' : '');
+        option.textContent = c.name || '';
         select.appendChild(option);
       });
       wrapper.style.display = 'inline-block';

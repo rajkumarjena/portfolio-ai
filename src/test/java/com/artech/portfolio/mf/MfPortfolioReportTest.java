@@ -50,40 +50,41 @@ class MfPortfolioReportTest {
     @Autowired private MfFolioSchemeValuationRepository valuations;
     @Autowired private MfPortfolioSummaryRepository summaries;
     @Autowired private com.artech.portfolio.mf.repository.MfAmcRepository amcs;
+    private Long ownerId;
+    private Long otherId;
 
     @BeforeEach
     void clearData() {
         SecurityContextHolder.clearContext();
-        transactions.deleteByOwner(OWNER);
-        transactions.deleteByOwner(OTHER);
-        valuations.deleteByOwner(OWNER);
-        valuations.deleteByOwner(OTHER);
-        schemes.deleteByOwner(OWNER);
-        schemes.deleteByOwner(OTHER);
-        folios.deleteByOwner(OWNER);
-        folios.deleteByOwner(OTHER);
-        summaries.deleteByOwner(OWNER);
-        summaries.deleteByOwner(OTHER);
-        clients.findByPanIgnoreCase(OWNER).forEach(clients::delete);
-        clients.findByPanIgnoreCase(OTHER).forEach(clients::delete);
+        for (String pan : List.of(OWNER, OTHER)) {
+            for (Client existing : clients.findByPanIgnoreCase(pan)) {
+                Long id = existing.getId();
+                transactions.deleteByClientId(id);
+                valuations.deleteByClientId(id);
+                schemes.deleteByClientId(id);
+                folios.deleteByClientId(id);
+                summaries.deleteByClientId(id);
+                clients.delete(existing);
+            }
+        }
         amcs.findAll().stream()
                 .filter(amc -> amc.getNormalizedName().startsWith("REPORT TEST AMC"))
                 .forEach(amcs::delete);
-        saveClient(OWNER);
-        saveClient(OTHER);
+        ownerId = saveClient(OWNER);
+        otherId = saveClient(OTHER);
     }
 
     @Test
     void listsAllAmcsAndTotalsAndShowsOnlySelectedOwnersDetails() {
         Long amcId = seedAmc();
-        addSummary(OWNER, amcId, "100.00", "135.00", false);
-        addSummary(OWNER, null, "100.00", "135.00", true);
-        addSummary(OTHER, amcId, "900.00", "999.00", false);
+        addSummary(ownerId, amcId, "100.00", "135.00", false);
+        addSummary(ownerId, null, "100.00", "135.00", true);
+        addSummary(otherId, amcId, "900.00", "999.00", false);
 
-        MfFolioScheme scheme = seedScheme(OWNER, amcId, "F-1", "Test Scheme", "INF000TEST01");
-        saveValuation(OWNER, scheme.getId(), "2026-10-01", "100", "135", "13.5");
-        saveTxn(OWNER, scheme.getId(), "2026-09-02", "PURCHASE", "Test purchase", "10", "100", "13.5");
-        seedFolio(OTHER, amcId, "OTHER-F");
+        MfFolioScheme scheme = seedScheme(ownerId, amcId, "F-1", "Test Scheme", "INF000TEST01");
+        saveValuation(ownerId, scheme.getId(), "2026-10-01", "100", "135", "13.5");
+        saveTxn(ownerId, scheme.getId(), "2026-09-02", "PURCHASE", "Test purchase", "10", "100", "13.5");
+        seedFolio(otherId, amcId, "OTHER-F");
 
         authenticate(OWNER);
         Map<String, Object> summary = report.summary(null, null, null);
@@ -114,13 +115,13 @@ class MfPortfolioReportTest {
     @Test
     void derivesCostAndMarketValueOfADateRangeFromTheLedger() {
         Long amcId = seedAmc();
-        addSummary(OWNER, amcId, "100.00", "135.00", false);
-        addSummary(OWNER, null, "100.00", "135.00", true);
-        MfFolioScheme scheme = seedScheme(OWNER, amcId, "R-1", "Range Scheme", "INF000RANGE1");
-        saveValuation(OWNER, scheme.getId(), "2026-10-01", "100", "135", "13.5");
-        saveTxn(OWNER, scheme.getId(), "2026-09-02", "PURCHASE", "Inside the range", "10", "100", "13.5");
-        saveTxn(OWNER, scheme.getId(), "2026-09-15", "PURCHASE", "Inside the range", "5", "200", "14");
-        saveTxn(OWNER, scheme.getId(), "2025-01-01", "PURCHASE", "Before the range", "20", "500", "10");
+        addSummary(ownerId, amcId, "100.00", "135.00", false);
+        addSummary(ownerId, null, "100.00", "135.00", true);
+        MfFolioScheme scheme = seedScheme(ownerId, amcId, "R-1", "Range Scheme", "INF000RANGE1");
+        saveValuation(ownerId, scheme.getId(), "2026-10-01", "100", "135", "13.5");
+        saveTxn(ownerId, scheme.getId(), "2026-09-02", "PURCHASE", "Inside the range", "10", "100", "13.5");
+        saveTxn(ownerId, scheme.getId(), "2026-09-15", "PURCHASE", "Inside the range", "5", "200", "14");
+        saveTxn(ownerId, scheme.getId(), "2025-01-01", "PURCHASE", "Before the range", "20", "500", "10");
 
         authenticate(OWNER);
         Map<String, Object> ranged = report.summary(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null);
@@ -148,10 +149,10 @@ class MfPortfolioReportTest {
     @Test
     void keepsTheLatestValuationNavWhateverTheRangeIs() {
         Long amcId = seedAmc();
-        MfFolioScheme scheme = seedScheme(OWNER, amcId, "V-1", "Valuation Scheme", "INF000VALUT1");
-        saveValuation(OWNER, scheme.getId(), "2025-12-16", "1198.80", "1198.80", "119.88");
-        saveValuation(OWNER, scheme.getId(), "2026-12-04", "1374.40", "1374.40", "137.44");
-        saveTxn(OWNER, scheme.getId(), "2025-01-10", "PURCHASE", "First purchase", "10", "1000", "100");
+        MfFolioScheme scheme = seedScheme(ownerId, amcId, "V-1", "Valuation Scheme", "INF000VALUT1");
+        saveValuation(ownerId, scheme.getId(), "2025-12-16", "1198.80", "1198.80", "119.88");
+        saveValuation(ownerId, scheme.getId(), "2026-12-04", "1374.40", "1374.40", "137.44");
+        saveTxn(ownerId, scheme.getId(), "2025-01-10", "PURCHASE", "First purchase", "10", "1000", "100");
 
         authenticate(OWNER);
         Map<String, Object> detail = report.detail(amcId, LocalDate.of(2025, 1, 1),
@@ -182,12 +183,12 @@ class MfPortfolioReportTest {
     void filtersTheAmcSummaryAndTheDetailByAmcAndScheme() {
         Long amcId = seedAmc();
         Long otherAmc = seedAmc("Report Test AMC Two", "REPORT TEST AMC TWO");
-        addSummary(OWNER, amcId, "100.00", "135.00", false);
-        addSummary(OWNER, otherAmc, "50.00", "60.00", false);
-        MfFolioScheme first = seedScheme(OWNER, amcId, "S-1", "Alpha Scheme", "INF000ALPHA1");
-        MfFolioScheme second = seedScheme(OWNER, amcId, "S-2", "Beta Scheme", "INF000BETA01");
-        saveTxn(OWNER, first.getId(), "2026-09-02", "PURCHASE", "Alpha buy", "10", "100", "13.5");
-        saveTxn(OWNER, second.getId(), "2026-09-03", "PURCHASE", "Beta buy", "4", "40", "10");
+        addSummary(ownerId, amcId, "100.00", "135.00", false);
+        addSummary(ownerId, otherAmc, "50.00", "60.00", false);
+        MfFolioScheme first = seedScheme(ownerId, amcId, "S-1", "Alpha Scheme", "INF000ALPHA1");
+        MfFolioScheme second = seedScheme(ownerId, amcId, "S-2", "Beta Scheme", "INF000BETA01");
+        saveTxn(ownerId, first.getId(), "2026-09-02", "PURCHASE", "Alpha buy", "10", "100", "13.5");
+        saveTxn(ownerId, second.getId(), "2026-09-03", "PURCHASE", "Beta buy", "4", "40", "10");
 
         authenticate(OWNER);
         Map<String, Object> filtered = report.summary(null, null, otherAmc);
@@ -209,11 +210,11 @@ class MfPortfolioReportTest {
     @Test
     void pagesTheAllTransactionsReportInFiftyRowWindows() {
         Long amcId = seedAmc();
-        MfFolioScheme scheme = seedScheme(OWNER, amcId, "P-1", "Paged Scheme", "INF000PAGED1");
+        MfFolioScheme scheme = seedScheme(ownerId, amcId, "P-1", "Paged Scheme", "INF000PAGED1");
         for (int index = 0; index < 120; index++) {
-            saveTxn(OWNER, scheme.getId(), "2026-09-01", "PURCHASE", "Row " + index, "1", "100", "13.5");
+            saveTxn(ownerId, scheme.getId(), "2026-09-01", "PURCHASE", "Row " + index, "1", "100", "13.5");
         }
-        seedScheme(OTHER, amcId, "P-2", "Other Owner Scheme", "INF000OTHER1");
+        seedScheme(otherId, amcId, "P-2", "Other Owner Scheme", "INF000OTHER1");
 
         authenticate(OWNER);
         Map<String, Object> first = report.transactions(null, null, null, null, null, 1, 0);
@@ -243,16 +244,16 @@ class MfPortfolioReportTest {
     @Test
     void foldsStampDutyIntoThePurchaseOfTheSameDayAndScheme() {
         Long amcId = seedAmc();
-        MfFolioScheme sipScheme = seedScheme(OWNER, amcId, "T-1", "Stamp Duty SIP Scheme", "INF000STAMP1");
-        MfFolioScheme otherScheme = seedScheme(OWNER, amcId, "T-2", "Stamp Duty Other Scheme", "INF000STAMP2");
-        saveTxn(OWNER, sipScheme.getId(), "2026-10-07", "PURCHASE_SIP", "Systematic Investment (3/13)",
+        MfFolioScheme sipScheme = seedScheme(ownerId, amcId, "T-1", "Stamp Duty SIP Scheme", "INF000STAMP1");
+        MfFolioScheme otherScheme = seedScheme(ownerId, amcId, "T-2", "Stamp Duty Other Scheme", "INF000STAMP2");
+        saveTxn(ownerId, sipScheme.getId(), "2026-10-07", "PURCHASE_SIP", "Systematic Investment (3/13)",
                 "14.504", "4499.78", "310.25");
-        saveStampDuty(OWNER, sipScheme.getId(), "2026-10-07", "0.22");
-        saveTxn(OWNER, otherScheme.getId(), "2026-10-07", "PURCHASE_SIP", "Systematic Investment (1/6)",
+        saveStampDuty(ownerId, sipScheme.getId(), "2026-10-07", "0.22");
+        saveTxn(ownerId, otherScheme.getId(), "2026-10-07", "PURCHASE_SIP", "Systematic Investment (1/6)",
                 "5", "1000", "200");
-        saveStampDuty(OWNER, otherScheme.getId(), "2026-10-07", "0.5");
-        saveTxn(OWNER, otherScheme.getId(), "2026-09-01", "PURCHASE", "Lumpsum purchase", "9", "999.5", "111");
-        saveStampDuty(OWNER, otherScheme.getId(), "2026-09-01", "0.5");
+        saveStampDuty(ownerId, otherScheme.getId(), "2026-10-07", "0.5");
+        saveTxn(ownerId, otherScheme.getId(), "2026-09-01", "PURCHASE", "Lumpsum purchase", "9", "999.5", "111");
+        saveStampDuty(ownerId, otherScheme.getId(), "2026-09-01", "0.5");
 
         authenticate(OWNER);
         Map<String, Object> report1 = report.transactions(null, null, null, null, null, 1, 50);
@@ -289,18 +290,18 @@ class MfPortfolioReportTest {
         return amcs.save(amc).getId();
     }
 
-    private MfFolio seedFolio(String owner, Long amcId, String folioNo) {
+    private MfFolio seedFolio(Long owner, Long amcId, String folioNo) {
         MfFolio folio = new MfFolio();
-        folio.setOwnerPan(owner);
+        folio.setClientId(owner);
         folio.setFolioNo(folioNo);
         folio.setAmcId(amcId);
         return folios.save(folio);
     }
 
-    private MfFolioScheme seedScheme(String owner, Long amcId, String folioNo, String name, String isin) {
+    private MfFolioScheme seedScheme(Long owner, Long amcId, String folioNo, String name, String isin) {
         MfFolio savedFolio = seedFolio(owner, amcId, folioNo);
         MfFolioScheme scheme = new MfFolioScheme();
-        scheme.setOwnerPan(owner);
+        scheme.setClientId(owner);
         scheme.setFolioId(savedFolio.getId());
         scheme.setScheme(name);
         scheme.setIsin(isin);
@@ -308,9 +309,9 @@ class MfPortfolioReportTest {
         return schemes.save(scheme);
     }
 
-    private void saveValuation(String owner, Long schemeId, String date, String cost, String market, String nav) {
+    private void saveValuation(Long owner, Long schemeId, String date, String cost, String market, String nav) {
         MfFolioSchemeValuation valuation = new MfFolioSchemeValuation();
-        valuation.setOwnerPan(owner);
+        valuation.setClientId(owner);
         valuation.setSchemeId(schemeId);
         valuation.setValueDate(LocalDate.parse(date));
         valuation.setCostValue(new BigDecimal(cost));
@@ -319,10 +320,10 @@ class MfPortfolioReportTest {
         valuations.save(valuation);
     }
 
-    private void saveTxn(String owner, Long schemeId, String date, String type, String description,
+    private void saveTxn(Long owner, Long schemeId, String date, String type, String description,
             String units, String amount, String nav) {
         MfFolioSchemeTransaction txn = new MfFolioSchemeTransaction();
-        txn.setOwnerPan(owner);
+        txn.setClientId(owner);
         txn.setSchemeId(schemeId);
         txn.setTxnDate(LocalDate.parse(date));
         txn.setType(type);
@@ -333,9 +334,9 @@ class MfPortfolioReportTest {
         transactions.save(txn);
     }
 
-    private void saveStampDuty(String owner, Long schemeId, String date, String amount) {
+    private void saveStampDuty(Long owner, Long schemeId, String date, String amount) {
         MfFolioSchemeTransaction txn = new MfFolioSchemeTransaction();
-        txn.setOwnerPan(owner);
+        txn.setClientId(owner);
         txn.setSchemeId(schemeId);
         txn.setTxnDate(LocalDate.parse(date));
         txn.setType("STAMP_DUTY_TAX");
@@ -351,8 +352,8 @@ class MfPortfolioReportTest {
                 .orElseThrow(() -> new AssertionError("no row for " + description));
     }
 
-    private void saveClient(String pan) {
-        Client client = new Client(); client.setPan(pan); client.setName(pan); clients.save(client);
+    private Long saveClient(String pan) {
+        Client client = new Client(); client.setPan(pan); client.setName(pan); return clients.save(client).getId();
     }
 
     private static void authenticate(String pan) {
@@ -360,8 +361,8 @@ class MfPortfolioReportTest {
                 pan, "", AuthorityUtils.createAuthorityList("ROLE_USER")));
     }
 
-    private void addSummary(String owner, Long amcId, String cost, String market, boolean total) {
-        MfPortfolioSummary row = new MfPortfolioSummary(); row.setOwnerPan(owner); row.setAmcId(amcId);
+    private void addSummary(Long owner, Long amcId, String cost, String market, boolean total) {
+        MfPortfolioSummary row = new MfPortfolioSummary(); row.setClientId(owner); row.setAmcId(amcId);
         row.setCostValue(new BigDecimal(cost)); row.setMarketValue(new BigDecimal(market)); row.setTotal(total);
         summaries.save(row);
     }

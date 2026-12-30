@@ -35,8 +35,8 @@ public abstract class MfPortfolioSummaryBase {
     private Long id;
 
     /** Owner of the statement - every row of both table sets is scoped by it. */
-    @Column(name = "owner_pan", nullable = false, length = 20)
-    private String ownerPan;
+    @Column(name = "client_id", nullable = false)
+    private Long clientId;
 
     @Column(name = "amc_id", nullable = true)
     private Long amcId;

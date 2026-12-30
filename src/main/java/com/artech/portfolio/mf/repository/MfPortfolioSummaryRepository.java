@@ -13,26 +13,26 @@ import java.util.List;
 /** Accepted PORTFOLIO SUMMARY rows (MF.md 7a). */
 public interface MfPortfolioSummaryRepository extends JpaRepository<MfPortfolioSummary, Long> {
 
-    @Query("select s from MfPortfolioSummary s left join fetch s.amcReference where s.ownerPan = :ownerPan order by s.amcId")
-    List<MfPortfolioSummary> findByOwnerPanOrderByAmc(@Param("ownerPan") String ownerPan);
+    @Query("select s from MfPortfolioSummary s left join fetch s.amcReference where s.clientId = :clientId order by s.amcId")
+    List<MfPortfolioSummary> findByClientIdOrderByAmc(@Param("clientId") Long clientId);
 
-    @Query("select s from MfPortfolioSummary s left join fetch s.amcReference where s.ownerPan = :ownerPan and s.amcId = :amcId and s.total = false")
-    List<MfPortfolioSummary> findHoldingsByOwnerAndAmc(@Param("ownerPan") String ownerPan,
+    @Query("select s from MfPortfolioSummary s left join fetch s.amcReference where s.clientId = :clientId and s.amcId = :amcId and s.total = false")
+    List<MfPortfolioSummary> findHoldingsByClientAndAmc(@Param("clientId") Long clientId,
                                                         @Param("amcId") Long amcId);
 
-    @Query("select s from MfPortfolioSummary s where s.ownerPan = :ownerPan and s.total = true")
-    java.util.Optional<MfPortfolioSummary> findTotalByOwner(@Param("ownerPan") String ownerPan);
+    @Query("select s from MfPortfolioSummary s where s.clientId = :clientId and s.total = true")
+    java.util.Optional<MfPortfolioSummary> findTotalByClient(@Param("clientId") Long clientId);
 
     /**
-     * MFR_V12 #5: the printed "Total" line of every owner in the scope - one
-     * row per PAN - so the widget's last row is the statement's own total, not
+     * MFR_V12 #5: the printed "Total" line of every client in the scope - one
+     * row per client - so the widget's last row is the statement's own total, not
      * a figure derived from the ledger.
      */
-    @Query("select s from MfPortfolioSummary s where s.ownerPan in :ownerPans and s.total = true")
-    List<MfPortfolioSummary> findTotalsByOwnerPanIn(@Param("ownerPans") Collection<String> ownerPans);
+    @Query("select s from MfPortfolioSummary s where s.clientId in :clientIds and s.total = true")
+    List<MfPortfolioSummary> findTotalsByClientIdIn(@Param("clientIds") Collection<Long> clientIds);
 
     @Modifying
     @Transactional
-    @Query("delete from MfPortfolioSummary s where s.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfPortfolioSummary s where s.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }
