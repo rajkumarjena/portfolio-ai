@@ -99,7 +99,7 @@
           body.innerHTML = list.map(s => {
             const cancellable = s.status === 'CREATED' || s.status === 'INPROGRESS';
             const clientCell = isPrivileged
-              ? `<td class="left">${esc((s.clientName || '') + (s.clientPan ? ' [' + s.clientPan + ']' : '')) || '-'}</td>`
+              ? `<td class="left">${esc(s.clientName || '') || '-'}</td>`
               : '';
             return `
         <tr data-id="${s.id}">
@@ -148,7 +148,7 @@
         if (!c || c.id == null) return;
         const option = document.createElement('option');
         option.value = String(c.id);
-        option.textContent = (c.name || '') + (c.pan ? ' [' + c.pan + ']' : '');
+        option.textContent = c.name || '';
         // #5: pre-select the signed-in admin, who can add or remove anyone.
         if (window.APP_USER_PAN && c.pan === window.APP_USER_PAN) {
           option.selected = true;

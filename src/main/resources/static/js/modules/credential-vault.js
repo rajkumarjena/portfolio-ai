@@ -181,9 +181,6 @@ document.addEventListener('DOMContentLoaded', () => {
         editingId = credential ? credential.id : null;
         el('vaultFormTitle').textContent = credential ? 'Edit Credential' : 'Add Credential';
 
-        // The credential always belongs to the signed-in client, so the PAN is
-        // their own and stays read-only on the form.
-        el('vaultClientPan').value = window.APP_USER_PAN || (credential ? credential.clientPan : '');
         el('vaultAppName').value = credential ? credential.appName : '';
         el('vaultUsername').value = credential ? credential.username : '';
         el('vaultPassword').value = '';
@@ -202,7 +199,6 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
 
         const payload = {
-            clientPan: el('vaultClientPan').value,
             appName: el('vaultAppName').value,
             username: el('vaultUsername').value,
             password: el('vaultPassword').value,

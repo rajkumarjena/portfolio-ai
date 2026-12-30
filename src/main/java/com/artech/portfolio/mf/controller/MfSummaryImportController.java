@@ -1,5 +1,6 @@
 package com.artech.portfolio.mf.controller;
 
+import com.artech.portfolio.auth.service.CurrentUserService;
 import com.artech.portfolio.mf.service.MfSummaryImportService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,16 +22,19 @@ import java.util.Map;
 @RequestMapping("/api/mf/summary-import")
 public class MfSummaryImportController {
     private final MfSummaryImportService service;
+    private final CurrentUserService currentUser;
 
-    public MfSummaryImportController(MfSummaryImportService service) {
+    public MfSummaryImportController(MfSummaryImportService service, CurrentUserService currentUser) {
         this.service = service;
+        this.currentUser = currentUser;
     }
 
     @PostMapping
     public Map<String, Object> upload(@RequestParam("file") MultipartFile file,
                                       @RequestParam(value = "password", required = false) String password,
                                       Authentication authentication) throws Exception {
-        return service.upload(owner(authentication), file.getOriginalFilename() == null ? "summary.pdf" : file.getOriginalFilename(),
+        return service.upload(owner(authentication),
+                file.getOriginalFilename() == null ? "summary.pdf" : file.getOriginalFilename(),
                 file.getBytes(), password);
     }
 
@@ -57,9 +61,11 @@ public class MfSummaryImportController {
         return service.accept(id, owner(authentication), corrections == null ? Map.of() : corrections);
     }
 
-    private static String owner(Authentication authentication) {
-        if (authentication == null || authentication.getName() == null) throw new IllegalArgumentException("Authentication required");
-        return authentication.getName();
+    private Long owner(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new IllegalArgumentException("Authentication required");
+        }
+        return currentUser.requireClient().getId();
     }
 
     @ExceptionHandler(RuntimeException.class)

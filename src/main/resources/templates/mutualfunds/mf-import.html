@@ -24,6 +24,14 @@
                     <input type="file" id="fileInput" name="file" accept=".pdf" required>
                 </div>
                 <div>
+                    <label for="reportPan">PAN</label>
+                    <input type="text" id="reportPan" name="pan" maxlength="10" required
+                           autocomplete="off" placeholder="ABCDE1234F"
+                           title="PAN format: 5 letters, 4 digits, 1 letter">
+                    <span class="hint">PAN printed on the statement. It is used only for this
+                        import and is not stored with the report.</span>
+                </div>
+                <div>
                     <label for="reportPassword">Report password</label>
                     <input type="password" id="reportPassword" name="password" autocomplete="off"
                            placeholder="Password that opens the pdf (MF.md 2)">

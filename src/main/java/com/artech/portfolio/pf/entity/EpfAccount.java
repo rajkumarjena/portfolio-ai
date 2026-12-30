@@ -41,11 +41,6 @@ public class EpfAccount {
     private Client client;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    public String getClientPan() {
-        return client == null ? null : client.getPan();
-    }
-
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public String getMemberName() {
         return client == null ? null : client.getName();
     }

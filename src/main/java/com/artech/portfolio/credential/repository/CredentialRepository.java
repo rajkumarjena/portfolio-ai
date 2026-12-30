@@ -8,7 +8,7 @@ import java.util.List;
 public interface CredentialRepository extends JpaRepository<Credential, Long> {
 
     /** The signed-in client's credentials, alphabetical by application (CRED_V1 listing). */
-    List<Credential> findByOwnerPanOrderByAppNameAsc(String ownerPan);
+    List<Credential> findByClientIdOrderByAppNameAsc(Long clientId);
 
     /**
      * One row scoped to its owner - a foreign credential is simply not found,
@@ -18,5 +18,5 @@ public interface CredentialRepository extends JpaRepository<Credential, Long> {
      * "fetch first ? rows only", which this project's SQLiteDialect cannot
      * translate (see ClientRepository).</p>
      */
-    List<Credential> findByIdAndOwnerPan(Long id, String ownerPan);
+    List<Credential> findByIdAndClientId(Long id, Long clientId);
 }

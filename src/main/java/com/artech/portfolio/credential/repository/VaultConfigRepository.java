@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.List;
 
 /**
- * CRED_V2 - one vault configuration row per user.
+ * CRED_V2 - one vault configuration row per client.
  *
  * <p>Lookups stay List-returning because this project's SQLiteDialect cannot
  * translate Spring Data's "fetch first ? rows only" that an Optional-returning
@@ -16,7 +16,7 @@ import java.util.List;
 public interface VaultConfigRepository extends JpaRepository<VaultConfig, Long> {
 
     /** The signed-in client's own vault row - never another user's. */
-    List<VaultConfig> findByOwnerPan(String ownerPan);
+    List<VaultConfig> findByClientId(Long clientId);
 
     /**
      * The vault table has no auto-increment on id (CRED_V1 created it without

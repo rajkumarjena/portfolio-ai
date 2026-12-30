@@ -35,16 +35,10 @@ public class FixedDeposit {
             foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Client client;
 
-    /** Owner PAN, read-only convenience for the UI / reports (never accepted on write). */
-    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    public String getClientPan() {
-        return client == null ? null : client.getPan();
-    }
-
     private String bankName;
     private double depositAmount;
     // FD_V1 #1: 'tenure' removed - the deposit/maturity dates already define
-    // the period (column dropped by FdV1Migration).
+    // the period (column dropped by the data migration module).
     private LocalDate depositDate;
     private LocalDate maturityDate;
     private double interestRate;        // Interest %

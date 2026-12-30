@@ -61,6 +61,8 @@ class MfWidgetTest {
     private static final ZoneId ZONE = ZoneId.systemDefault();
     private static final String MY_PAN = "AIGPR6090R";
     private static final String MEMBER_PAN = "BCCPM4525P";
+    private static final Long MY_ID = 1L;
+    private static final Long MEMBER_ID = 2L;
 
     private MfFolioSchemeTransactionRepository transactions;
     private MfFolioSchemeValuationRepository valuations;
@@ -82,9 +84,9 @@ class MfWidgetTest {
 
         when(bondRepository.findByClientIdIn(anyCollection())).thenReturn(List.of());
         when(cashFlowRepository.findAllForClients(anyCollection())).thenReturn(List.of());
-        when(transactions.findByOwnerPanIn(anyCollection())).thenReturn(List.of());
-        when(valuations.findByOwnerPanIn(anyCollection())).thenReturn(List.of());
-        when(summaries.findTotalsByOwnerPanIn(anyCollection())).thenReturn(List.of());
+        when(transactions.findByClientIdIn(anyCollection())).thenReturn(List.of());
+        when(valuations.findByClientIdIn(anyCollection())).thenReturn(List.of());
+        when(summaries.findTotalsByClientIdIn(anyCollection())).thenReturn(List.of());
 
         me = client(1L, "Raj Kumar Jena", MY_PAN);
         when(currentUserService.currentClient()).thenReturn(me);
@@ -112,14 +114,14 @@ class MfWidgetTest {
 
     /** A plain purchase row (MFR_V12 #2 reference query: everything but ADJUSTED). */
     private static MfFolioSchemeTransaction txn(Long schemeId, String date, String amount, String units) {
-        return txn(schemeId, date, TxnClassifier.TYPE_PURCHASE, amount, units, MY_PAN);
+        return txn(schemeId, date, TxnClassifier.TYPE_PURCHASE, amount, units, MY_ID);
     }
 
     private static MfFolioSchemeTransaction txn(Long schemeId, String date, String type,
-                                               String amount, String units, String pan) {
+                                               String amount, String units, Long clientId) {
         MfFolioSchemeTransaction txn = new MfFolioSchemeTransaction();
         txn.setSchemeId(schemeId);
-        txn.setOwnerPan(pan);
+        txn.setClientId(clientId);
         txn.setType(type);
         txn.setTxnDate(date == null ? null : LocalDate.parse(date));
         txn.setAmount(amount == null ? null : new BigDecimal(amount));
@@ -130,22 +132,22 @@ class MfWidgetTest {
     /** The ADJUSTED line a first import adds (MF.md 10) - never a real cash flow. */
     private static MfFolioSchemeTransaction adjusted(Long schemeId, String date,
                                                     String amount, String units) {
-        return txn(schemeId, date, TxnClassifier.TYPE_ADJUSTED, amount, units, MY_PAN);
+        return txn(schemeId, date, TxnClassifier.TYPE_ADJUSTED, amount, units, MY_ID);
     }
 
     private static MfFolioSchemeValuation valuation(Long schemeId, String valueDate, String nav) {
         MfFolioSchemeValuation valuation = new MfFolioSchemeValuation();
         valuation.setSchemeId(schemeId);
-        valuation.setOwnerPan(MY_PAN);
+        valuation.setClientId(MY_ID);
         valuation.setValueDate(valueDate == null ? null : LocalDate.parse(valueDate));
         valuation.setNav(nav == null ? null : new BigDecimal(nav));
         return valuation;
     }
 
     /** The printed "Total" line of a statement (MFR_V12 #5). */
-    private static MfPortfolioSummary printedTotal(String pan, String costValue, String marketValue) {
+    private static MfPortfolioSummary printedTotal(Long clientId, String costValue, String marketValue) {
         MfPortfolioSummary summary = new MfPortfolioSummary();
-        summary.setOwnerPan(pan);
+        summary.setClientId(clientId);
         summary.setTotal(true);
         summary.setCostValue(costValue == null ? null : new BigDecimal(costValue));
         summary.setMarketValue(marketValue == null ? null : new BigDecimal(marketValue));
@@ -224,10 +226,10 @@ class MfWidgetTest {
                 transactions, valuations, summaries, currentUserService,
                 fixedClock(LocalDate.of(2026, 11, 15)));
 
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(transactions.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 txn(1L, "2026-10-05", "10000", "100"),          // this quarter, not this month
-                txn(1L, "2026-11-10", TxnClassifier.TYPE_PURCHASE_SIP, "5000", "50", MY_PAN),
-                txn(1L, "2026-11-12", TxnClassifier.TYPE_REDEMPTION, "-3000", "-30", MY_PAN),
+                txn(1L, "2026-11-10", TxnClassifier.TYPE_PURCHASE_SIP, "5000", "50", MY_ID),
+                txn(1L, "2026-11-12", TxnClassifier.TYPE_REDEMPTION, "-3000", "-30", MY_ID),
                 adjusted(1L, "2026-11-01", "999999", "0"),      // #7: never counted
                 txn(1L, "2026-09-15", "4000", "40"),            // this financial year only
                 txn(1L, "2026-04-01", "20000", "200"),          // this financial year
@@ -248,12 +250,12 @@ class MfWidgetTest {
     void marketValueUsesTheUnitsOfThePeriodTimesEachSchemesOwnNav() {
         // Scheme 11: 100 units in October plus 40 in November = 140 units in the
         // quarter; its 2025 units are NOT part of this period's figure.
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(transactions.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 txn(11L, "2025-05-01", "900", "10"),
                 txn(11L, "2026-10-02", "10000", "100"),
                 txn(11L, "2026-11-12", "5000", "40"),
                 txn(12L, "2026-10-08", "2000", "50")));
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(valuations.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 valuation(11L, "2026-10-24", "12.5"),
                 valuation(12L, "2026-10-24", "40")));
 
@@ -265,10 +267,10 @@ class MfWidgetTest {
 
     @Test
     void marketValueDropsSchemesThatHaveNoValuationRow() {
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(transactions.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 txn(21L, "2026-10-02", "1000", "10"),
                 txn(22L, "2026-10-02", "1000", "5")));   // no valuation -> reference JOIN drops it
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN)))
+        when(valuations.findByClientIdIn(List.of(MY_ID)))
                 .thenReturn(List.of(valuation(21L, "2026-10-24", "12")));
 
         MfWidgetRow month = row(service.getMfWidget(), "Current Month Investment");
@@ -278,10 +280,10 @@ class MfWidgetTest {
 
     @Test
     void adjustedRowsAddNeitherUnitsNorAmountToTheMarketValue() {
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(transactions.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 txn(31L, "2026-10-02", "100", "10"),
                 adjusted(31L, "2026-10-03", "5000", "90")));   // #7: excluded
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN)))
+        when(valuations.findByClientIdIn(List.of(MY_ID)))
                 .thenReturn(List.of(valuation(31L, "2026-10-24", "10")));
 
         MfWidgetRow month = row(service.getMfWidget(), "Current Month Investment");
@@ -292,9 +294,9 @@ class MfWidgetTest {
 
     @Test
     void marketValueTakesTheSchemesMaximumNavLikeTheReferenceQuery() {
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN)))
+        when(transactions.findByClientIdIn(List.of(MY_ID)))
                 .thenReturn(List.of(txn(41L, "2026-10-02", "1000", "10")));
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(valuations.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 valuation(41L, "2025-12-31", "5"),
                 valuation(41L, "2026-10-24", "12"),
                 valuation(41L, "2026-06-30", "9")));      // MAX(nav) = 12
@@ -306,10 +308,10 @@ class MfWidgetTest {
 
     @Test
     void totalRowIsThePrintedPortfolioSummaryTotalNotALedgerFigure() {
-        when(summaries.findTotalsByOwnerPanIn(List.of(MY_PAN)))
-                .thenReturn(List.of(printedTotal(MY_PAN, "3294237.30", "5314530.96")));
+        when(summaries.findTotalsByClientIdIn(List.of(MY_ID)))
+                .thenReturn(List.of(printedTotal(MY_ID, "3294237.30", "5314530.96")));
         // Any ledger rows at all must not influence the total row.
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN)))
+        when(transactions.findByClientIdIn(List.of(MY_ID)))
                 .thenReturn(List.of(txn(51L, "2026-10-02", "1000", "10")));
 
         MfWidgetRow total = row(service.getMfWidget(), "Total Invest VS Return");
@@ -326,11 +328,11 @@ class MfWidgetTest {
         link.setMember(member);
         me.setFamilyMembers(new ArrayList<>(List.of(link)));
 
-        when(summaries.findTotalsByOwnerPanIn(List.of(MY_PAN)))
-                .thenReturn(List.of(printedTotal(MY_PAN, "1000", "900")));
-        when(summaries.findTotalsByOwnerPanIn(List.of(MY_PAN, MEMBER_PAN))).thenReturn(List.of(
-                printedTotal(MY_PAN, "1000", "900"),
-                printedTotal(MEMBER_PAN, "500", null)));   // a statement with no market value yet
+        when(summaries.findTotalsByClientIdIn(List.of(MY_ID)))
+                .thenReturn(List.of(printedTotal(MY_ID, "1000", "900")));
+        when(summaries.findTotalsByClientIdIn(List.of(MY_ID, MEMBER_ID))).thenReturn(List.of(
+                printedTotal(MY_ID, "1000", "900"),
+                printedTotal(MEMBER_ID, "500", null)));   // a statement with no market value yet
 
         MfWidgetRow total = row(service.getMfWidget(), "Total Invest VS Return");
 
@@ -349,18 +351,18 @@ class MfWidgetTest {
         link.setMember(member);
         me.setFamilyMembers(new ArrayList<>(List.of(link)));
 
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(transactions.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 txn(51L, "2026-10-02", "1000", "10")));
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN, MEMBER_PAN))).thenReturn(List.of(
+        when(transactions.findByClientIdIn(List.of(MY_ID, MEMBER_ID))).thenReturn(List.of(
                 txn(51L, "2026-10-02", "1000", "10"),
                 txn(52L, "2026-10-03", "3000", "30"),
                 // The same scheme held by both PANs: the units add up first (10 + 10 = 20).
                 txn(53L, "2026-10-04", "100", "10"),
-                txn(53L, "2026-10-05", TxnClassifier.TYPE_PURCHASE_SIP, "100", "10", MEMBER_PAN)));
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+                txn(53L, "2026-10-05", TxnClassifier.TYPE_PURCHASE_SIP, "100", "10", MEMBER_ID)));
+        when(valuations.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 valuation(51L, "2026-10-24", "10"),
                 valuation(53L, "2026-10-24", "2")));
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN, MEMBER_PAN))).thenReturn(List.of(
+        when(valuations.findByClientIdIn(List.of(MY_ID, MEMBER_ID))).thenReturn(List.of(
                 valuation(51L, "2026-10-24", "10"),
                 valuation(52L, "2026-10-24", "100"),
                 valuation(53L, "2026-10-24", "2")));
@@ -375,9 +377,9 @@ class MfWidgetTest {
 
     @Test
     void familyEqualsSelfWhenNoFamilyMemberIsAssociated() {
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN)))
+        when(transactions.findByClientIdIn(List.of(MY_ID)))
                 .thenReturn(List.of(txn(61L, "2026-10-02", "2500", "25")));
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN)))
+        when(valuations.findByClientIdIn(List.of(MY_ID)))
                 .thenReturn(List.of(valuation(61L, "2026-10-24", "8")));
 
         MfWidgetRow month = row(service.getMfWidget(), "Current Month Investment");
@@ -392,9 +394,9 @@ class MfWidgetTest {
 
     @Test
     void marketValueIsFlaggedWhenItIsWorthLessThanTheMoneyPutIn() {
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(transactions.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 txn(71L, "2026-10-02", "1000", "10")));     // 1,000 in ...
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN)))
+        when(valuations.findByClientIdIn(List.of(MY_ID)))
                 .thenReturn(List.of(valuation(71L, "2026-10-24", "90")));  // ... worth 900
 
         MfWidgetRow month = row(service.getMfWidget(), "Current Month Investment");
@@ -406,9 +408,9 @@ class MfWidgetTest {
 
     @Test
     void marketValueIsNotFlaggedWhenItIsWorthAtLeastTheInvestment() {
-        when(transactions.findByOwnerPanIn(List.of(MY_PAN))).thenReturn(List.of(
+        when(transactions.findByClientIdIn(List.of(MY_ID))).thenReturn(List.of(
                 txn(72L, "2026-10-02", "1000", "10")));
-        when(valuations.findByOwnerPanIn(List.of(MY_PAN)))
+        when(valuations.findByClientIdIn(List.of(MY_ID)))
                 .thenReturn(List.of(valuation(72L, "2026-10-24", "100")));  // exactly 1,000
 
         MfWidgetRow month = row(service.getMfWidget(), "Current Month Investment");

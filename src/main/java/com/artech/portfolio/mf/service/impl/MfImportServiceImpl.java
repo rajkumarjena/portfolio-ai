@@ -1,5 +1,7 @@
 package com.artech.portfolio.mf.service.impl;
 
+import com.artech.portfolio.client.entity.Client;
+import com.artech.portfolio.client.repository.ClientRepository;
 import com.artech.portfolio.mf.entity.MfImportBatch;
 import com.artech.portfolio.mf.entity.MfFolio;
 import com.artech.portfolio.mf.entity.MfFolioScheme;
@@ -86,6 +88,7 @@ public class MfImportServiceImpl implements MfImportService {
 
     private final TransactionTemplate transactions;
     private final MfAmcResolver amcResolver;
+    private final ClientRepository clientRepository;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public MfImportServiceImpl(MfImportBatchRepository batchRepository,
@@ -102,7 +105,8 @@ public class MfImportServiceImpl implements MfImportService {
                                MfFolioSchemeValuationRepository valuationRepository,
                                MfFolioSchemeTransactionRepository transactionRepository,
                                PlatformTransactionManager transactionManager,
-                               MfAmcResolver amcResolver) {
+                               MfAmcResolver amcResolver,
+                               ClientRepository clientRepository) {
         this.batchRepository = batchRepository;
         this.tmpSummaryRepository = tmpSummaryRepository;
         this.tmpFolioRepository = tmpFolioRepository;
@@ -118,23 +122,31 @@ public class MfImportServiceImpl implements MfImportService {
         this.transactionRepository = transactionRepository;
         this.transactions = new TransactionTemplate(transactionManager);
         this.amcResolver = amcResolver;
+        this.clientRepository = clientRepository;
     }
 
     // ----------------------------------------------------------------- upload
 
     @Override
-    public Map<String, Object> importFile(String ownerPan, String fileName, byte[] data, String password) {
+    public Map<String, Object> importFile(String pan, String fileName, byte[] data, String password) {
+        if (pan == null || pan.isBlank()) {
+            throw new RuntimeException("PAN is required to import a Mutual Fund report");
+        }
+        String wantedPan = pan.trim().toUpperCase(Locale.ROOT);
         // Read first, write later: a protected or unreadable file never touches
         // the temporary tables (MF.md 3/9).
         KfCasReport report = parse(data, password);
         // MF_V3 4 - a statement only belongs to the client whose PAN it carries.
-        checkOwnerPan(ownerPan, report);
+        checkOwnerPan(wantedPan, report);
+        Client client = clientRepository.findByPanIgnoreCase(wantedPan).stream().findFirst()
+                .orElseThrow(() -> new RuntimeException("No client found with PAN " + wantedPan));
+        Long clientId = client.getId();
         String json = toJson(report);
 
-        Staging staging = transactions.execute(status -> stage(ownerPan, report));
+        Staging staging = transactions.execute(status -> stage(clientId, report));
 
         MfImportBatch batch = new MfImportBatch();
-        batch.setPan(ownerPan);
+        batch.setClientId(clientId);
         batch.setFileName(fileName);
         batch.setFileType(report.fileType);
         batch.setReportFrom(printedDate(report.statementPeriod.from));
@@ -174,18 +186,18 @@ public class MfImportServiceImpl implements MfImportService {
         }
         throw new RuntimeException("This Mutual Fund statement belongs to PAN "
                 + String.join(", ", statementPans)
-                + ", so it cannot be uploaded by the account you are signed in with ("
+                + ", so it does not match the PAN entered for this import ("
                 + ownerPan + ").");
     }
 
     @Override
-    public List<MfImportBatch> listBatches(String ownerPan) {
-        return batchRepository.findByPanOrderByUploadedAtDesc(ownerPan);
+    public List<MfImportBatch> listBatches(Long clientId) {
+        return batchRepository.findByClientIdOrderByUploadedAtDesc(clientId);
     }
 
     @Override
-    public String parsedJson(Long batchId, String ownerPan) {
-        return load(batchId, ownerPan).getParsedJson();
+    public String parsedJson(Long batchId, Long clientId) {
+        return load(batchId, clientId).getParsedJson();
     }
 
     // ----------------------------------------------------------------- accept
@@ -200,15 +212,15 @@ public class MfImportServiceImpl implements MfImportService {
      * can never move a total.
      */
     @Override
-    public Map<String, Object> accept(Long batchId, String ownerPan) {
-        MfImportBatch batch = load(batchId, ownerPan);
+    public Map<String, Object> accept(Long batchId, Long clientId) {
+        MfImportBatch batch = load(batchId, clientId);
         return transactions.execute(status -> {
-            List<MfTmpFolio> tmpFolios = tmpFolioRepository.findByOwnerPanOrderByFolioNo(ownerPan);
+            List<MfTmpFolio> tmpFolios = tmpFolioRepository.findByClientIdOrderByFolioNo(clientId);
             if (tmpFolios.isEmpty()) {
                 throw new RuntimeException("There is no parsed statement to accept - upload a report first");
             }
-            boolean newest = isNewerThanAccepted(batch, ownerPan);
-            Merge merged = merge(ownerPan, tmpFolios, newest);
+            boolean newest = isNewerThanAccepted(batch, clientId);
+            Merge merged = merge(clientId, tmpFolios, newest);
 
             batch.setStatus("ACCEPTED");
             batch.setAcceptedAt(LocalDateTime.now());
@@ -223,12 +235,12 @@ public class MfImportServiceImpl implements MfImportService {
     }
 
     @Override
-    public void discard(Long batchId, String ownerPan) {
-        MfImportBatch batch = load(batchId, ownerPan);
+    public void discard(Long batchId, Long clientId) {
+        MfImportBatch batch = load(batchId, clientId);
         if ("ACCEPTED".equals(batch.getStatus())) {
             throw new IllegalArgumentException("An accepted import cannot be discarded.");
         }
-        transactions.executeWithoutResult(status -> purgeTemporary(ownerPan));
+        transactions.executeWithoutResult(status -> purgeTemporary(clientId));
         batch.setStatus("DISCARDED");
         batch.setValidStatus("PENDING");
         batchRepository.save(batch);
@@ -244,13 +256,13 @@ public class MfImportServiceImpl implements MfImportService {
      * Replaces the temporary set with the freshly parsed report. Called inside
      * the upload transaction, after the pdf has been read (MF.md 9).
      */
-    private Staging stage(String ownerPan, KfCasReport report) {
-        purgeTemporary(ownerPan);
+    private Staging stage(Long clientId, KfCasReport report) {
+        purgeTemporary(clientId);
 
         List<MfTmpPortfolioSummary> summaries = new ArrayList<>();
         for (KfCasReport.SummaryRow row : report.summary) {
             MfTmpPortfolioSummary summary = new MfTmpPortfolioSummary();
-            summary.setOwnerPan(ownerPan);
+            summary.setClientId(clientId);
             summary.setAmc(row.total ? "Total" : row.amc);
             if (!row.total) {
                 var amc = amcResolver.resolve(row.amc);
@@ -267,15 +279,13 @@ public class MfImportServiceImpl implements MfImportService {
         List<MfTmpFolio> folios = new ArrayList<>();
         for (KfCasReport.Folio folio : report.folios) {
             MfTmpFolio entity = new MfTmpFolio();
-            entity.setOwnerPan(ownerPan);
+            entity.setClientId(clientId);
             entity.setFolioNo(folio.folio);
             var amc = amcResolver.resolve(folio.amc);
             if (amc != null) entity.setAmcId(amc.getId());
             entity.setRefreshFrom("DETAIL_STATEMENT");
             entity.setInvestorName(folio.name);
-            entity.setFolioPan(folio.pan);
             entity.setKyc(folio.kyc);
-            entity.setPanKyc(folio.panKyc);
             folios.add(entity);
         }
         tmpFolioRepository.saveAll(folios);
@@ -285,7 +295,7 @@ public class MfImportServiceImpl implements MfImportService {
         for (int i = 0; i < report.folios.size(); i++) {
             for (KfCasReport.Scheme scheme : report.folios.get(i).schemes) {
                 MfTmpScheme entity = new MfTmpScheme();
-                entity.setOwnerPan(ownerPan);
+                entity.setClientId(clientId);
                 entity.setFolioId(folios.get(i).getId());
                 entity.setRefreshFrom("DETAIL_STATEMENT");
                 entity.setScheme(scheme.scheme);
@@ -312,13 +322,13 @@ public class MfImportServiceImpl implements MfImportService {
             Long schemeId = schemes.get(i).getId();
             for (String name : scheme.nominees) {
                 MfTmpNominee nominee = new MfTmpNominee();
-                nominee.setOwnerPan(ownerPan);
+                nominee.setClientId(clientId);
                 nominee.setSchemeId(schemeId);
                 nominee.setNomineeName(name);
                 nominees.add(nominee);
             }
             MfTmpValuation valuation = new MfTmpValuation();
-            valuation.setOwnerPan(ownerPan);
+            valuation.setClientId(clientId);
             valuation.setSchemeId(schemeId);
             valuation.setValueDate(isoDate(scheme.valuation.date));
             valuation.setNav(dec(scheme.valuation.nav));
@@ -327,7 +337,7 @@ public class MfImportServiceImpl implements MfImportService {
             valuations.add(valuation);
             for (KfCasReport.Txn txn : scheme.transactions) {
                 MfTmpTransaction entity = new MfTmpTransaction();
-                entity.setOwnerPan(ownerPan);
+                entity.setClientId(clientId);
                 entity.setSchemeId(schemeId);
                 entity.setTxnDate(isoDate(txn.date));
                 entity.setDescription(txn.description);
@@ -345,22 +355,22 @@ public class MfImportServiceImpl implements MfImportService {
         tmpValuationRepository.saveAll(valuations);
         tmpTransactionRepository.saveAll(txns);
 
-        boolean firstImport = permanentIsEmpty(ownerPan);
+        boolean firstImport = permanentIsEmpty(clientId);
         return new Staging(folios.size(), schemes.size(), txns.size(), firstImport);
     }
 
-    private boolean permanentIsEmpty(String ownerPan) {
-        return folioRepository.findByOwnerPanOrderByFolioNo(ownerPan).isEmpty();
+    private boolean permanentIsEmpty(Long clientId) {
+        return folioRepository.findByClientIdOrderByFolioNo(clientId).isEmpty();
     }
 
     /** Empties the temporary set - only ever called after a successful read. */
-    private void purgeTemporary(String ownerPan) {
-        tmpTransactionRepository.deleteByOwner(ownerPan);
-        tmpValuationRepository.deleteByOwner(ownerPan);
-        tmpNomineeRepository.deleteByOwner(ownerPan);
-        tmpSchemeRepository.deleteByOwner(ownerPan);
-        tmpFolioRepository.deleteByOwner(ownerPan);
-        tmpSummaryRepository.deleteByOwner(ownerPan);
+    private void purgeTemporary(Long clientId) {
+        tmpTransactionRepository.deleteByClientId(clientId);
+        tmpValuationRepository.deleteByClientId(clientId);
+        tmpNomineeRepository.deleteByClientId(clientId);
+        tmpSchemeRepository.deleteByClientId(clientId);
+        tmpFolioRepository.deleteByClientId(clientId);
+        tmpSummaryRepository.deleteByClientId(clientId);
     }
 
     /** What one accept added to the accepted data. */
@@ -376,12 +386,12 @@ public class MfImportServiceImpl implements MfImportService {
      * {@code newest} says the statement ends later than anything accepted so
      * far - an older statement must never move a total (MF_V3 6).
      */
-    private Merge merge(String ownerPan, List<MfTmpFolio> tmpFolios, boolean newest) {
+    private Merge merge(Long clientId, List<MfTmpFolio> tmpFolios, boolean newest) {
         // ----------------------------------------------------------- folios
         Map<String, MfFolio> folioByNo = new LinkedHashMap<>();
         Map<Long, String> folioNoById = new HashMap<>();
         Map<Long, MfFolio> folioById = new HashMap<>();
-        for (MfFolio folio : folioRepository.findByOwnerPanOrderByFolioNo(ownerPan)) {
+        for (MfFolio folio : folioRepository.findByClientIdOrderByFolioNo(clientId)) {
             folioByNo.put(key(folio.getFolioNo()), folio);
             folioNoById.put(folio.getId(), folio.getFolioNo());
             folioById.put(folio.getId(), folio);
@@ -393,15 +403,13 @@ public class MfImportServiceImpl implements MfImportService {
             MfFolio accepted = folioByNo.get(key(row.getFolioNo()));
             if (accepted == null) {
                 MfFolio copy = new MfFolio();
-                copy.setOwnerPan(row.getOwnerPan());
+                copy.setClientId(row.getClientId());
                 copy.setFolioNo(row.getFolioNo());
                 var amc = amcResolver.resolve(row.getAmc());
                 if (amc != null) copy.setAmcId(amc.getId());
                 copy.setRefreshFrom("DETAIL_STATEMENT");
                 copy.setInvestorName(row.getInvestorName());
-                copy.setFolioPan(row.getFolioPan());
                 copy.setKyc(row.getKyc());
-                copy.setPanKyc(row.getPanKyc());
                 addedFolios.add(copy);
                 addedFolioSource.add(row);
             } else {
@@ -409,9 +417,7 @@ public class MfImportServiceImpl implements MfImportService {
                 if (amc != null) accepted.setAmcId(amc.getId());
                 accepted.setRefreshFrom("DETAIL_STATEMENT");
                 accepted.setInvestorName(row.getInvestorName());
-                accepted.setFolioPan(row.getFolioPan());
                 accepted.setKyc(row.getKyc());
-                accepted.setPanKyc(row.getPanKyc());
                 folioIdMap.put(row.getId(), accepted.getId());
             }
         }
@@ -436,7 +442,7 @@ public class MfImportServiceImpl implements MfImportService {
             schemeIndex.computeIfAbsent(scheme.getFolioId(), x -> new LinkedHashMap<>())
                     .put(key(scheme.getScheme()), scheme);
         }
-        List<MfTmpScheme> tmpSchemes = tmpSchemeRepository.findByOwnerPan(ownerPan);
+        List<MfTmpScheme> tmpSchemes = tmpSchemeRepository.findByClientId(clientId);
         Map<Long, Long> schemeIdMap = new HashMap<>();       // staged id -> accepted id
         List<MfFolioScheme> addedSchemes = new ArrayList<>();
         List<MfTmpScheme> addedSchemeSource = new ArrayList<>();
@@ -449,7 +455,7 @@ public class MfImportServiceImpl implements MfImportService {
             MfFolioScheme accepted = byName.get(key(row.getScheme()));
             if (accepted == null) {
                 MfFolioScheme copy = new MfFolioScheme();
-                copy.setOwnerPan(row.getOwnerPan());
+                copy.setClientId(row.getClientId());
                 copy.setFolioId(folioId);
                 copy.setRefreshFrom("DETAIL_STATEMENT");
                 copy.setScheme(row.getScheme());
@@ -500,7 +506,7 @@ public class MfImportServiceImpl implements MfImportService {
             MfFolioSchemeValuation accepted = valuationByScheme.get(schemeIdMap.get(row.getSchemeId()));
             if (accepted == null) {
                 MfFolioSchemeValuation copy = new MfFolioSchemeValuation();
-                copy.setOwnerPan(row.getOwnerPan());
+                copy.setClientId(row.getClientId());
                 copy.setSchemeId(schemeIdMap.get(row.getSchemeId()));
                 copy.setValueDate(row.getValueDate());
                 copy.setNav(row.getNav());
@@ -542,7 +548,7 @@ public class MfImportServiceImpl implements MfImportService {
             staleNominees.addAll(nomineesByScheme.getOrDefault(schemeId, List.of()));
             for (String name : entry.getValue()) {
                 MfFolioSchemeNominee copy = new MfFolioSchemeNominee();
-                copy.setOwnerPan(ownerPan);
+                copy.setClientId(clientId);
                 copy.setSchemeId(schemeId);
                 copy.setNomineeName(name);
                 addedNominees.add(copy);
@@ -557,11 +563,11 @@ public class MfImportServiceImpl implements MfImportService {
         // MF_R_V1 1 - the summary always holds the report whose end date is
         // closest to today, so an older statement only leaves it untouched.
         if (newest) {
-            summaryRepository.deleteByOwner(ownerPan);
+            summaryRepository.deleteByClientId(clientId);
             List<MfPortfolioSummary> summaries = new ArrayList<>();
-            for (MfTmpPortfolioSummary row : tmpSummaryRepository.findByOwnerPanOrderByAmc(ownerPan)) {
+            for (MfTmpPortfolioSummary row : tmpSummaryRepository.findByClientIdOrderByAmc(clientId)) {
                 MfPortfolioSummary copy = new MfPortfolioSummary();
-                copy.setOwnerPan(row.getOwnerPan());
+                copy.setClientId(row.getClientId());
                 copy.setAmcId(row.getAmcId());
                 copy.setRefreshFrom("DETAIL_STATEMENT");
                 copy.setMatchCondition("DETAIL_STATEMENT");
@@ -600,7 +606,7 @@ public class MfImportServiceImpl implements MfImportService {
                 continue;
             }
             MfFolioSchemeTransaction copy = new MfFolioSchemeTransaction();
-            copy.setOwnerPan(ownerPan);
+            copy.setClientId(clientId);
             copy.setSchemeId(schemeId);
             copy.setTxnDate(row.getTxnDate());
             copy.setDescription(row.getDescription());
@@ -624,8 +630,8 @@ public class MfImportServiceImpl implements MfImportService {
      * history: it can still add a missing transaction or scheme, but it can
      * never move a total or a valuation back in time.
      */
-    private boolean isNewerThanAccepted(MfImportBatch batch, String ownerPan) {
-        LocalDate acceptedTo = batchRepository.findByPanAndStatusOrderByUploadedAtDesc(ownerPan, "ACCEPTED")
+    private boolean isNewerThanAccepted(MfImportBatch batch, Long clientId) {
+        LocalDate acceptedTo = batchRepository.findByClientIdAndStatusOrderByUploadedAtDesc(clientId, "ACCEPTED")
                 .stream()
                 .filter(other -> !Objects.equals(other.getId(), batch.getId()))
                 .map(MfImportBatch::getReportTo)
@@ -642,8 +648,8 @@ public class MfImportServiceImpl implements MfImportService {
 
     // --------------------------------------------------------------- helpers
 
-    private MfImportBatch load(Long batchId, String ownerPan) {
-        return batchRepository.findByIdAndPan(batchId, ownerPan).stream().findFirst()
+    private MfImportBatch load(Long batchId, Long clientId) {
+        return batchRepository.findByIdAndClientId(batchId, clientId).stream().findFirst()
                 .orElseThrow(() -> new RuntimeException("Import " + batchId + " was not found for this client"));
     }
 

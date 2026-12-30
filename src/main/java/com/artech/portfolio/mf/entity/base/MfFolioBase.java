@@ -26,8 +26,8 @@ public abstract class MfFolioBase {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "owner_pan", nullable = false, length = 20)
-    private String ownerPan;
+    @Column(name = "client_id", nullable = false)
+    private Long clientId;
 
     /** Folio number exactly as printed ("16988987/ 40"). */
     @Column(name = "folio_no", nullable = false, length = 40)
@@ -65,13 +65,6 @@ public abstract class MfFolioBase {
     @Column(name = "investor_name", length = 120)
     private String investorName;
 
-    /** PAN held against the folio - not the owner's login PAN. */
-    @Column(name = "folio_pan", length = 20)
-    private String folioPan;
-
     @Column(name = "kyc", length = 40)
     private String kyc;
-
-    @Column(name = "pan_kyc", length = 40)
-    private String panKyc;
 }

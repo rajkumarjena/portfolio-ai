@@ -30,8 +30,8 @@ public abstract class MfSchemeBase {
     @Column(name = "refresh_from", length = 30)
     private String refreshFrom;
 
-    @Column(name = "owner_pan", nullable = false, length = 20)
-    private String ownerPan;
+    @Column(name = "client_id", nullable = false)
+    private Long clientId;
 
     @Column(name = "scheme", length = 200)
     private String scheme;

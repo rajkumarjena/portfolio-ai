@@ -266,8 +266,8 @@ public class MfSipServiceImpl implements MfSipService {
         Map<String, MfSipSchemeDto> options = new LinkedHashMap<>();
 
         // Schemes already imported from MF Central, if any.
-        if (me.getPan() != null) {
-            for (MfFolioScheme scheme : schemeRepository.findByOwnerPan(me.getPan())) {
+        if (me.getId() != null) {
+            for (MfFolioScheme scheme : schemeRepository.findByClientId(me.getId())) {
                 if (scheme.getScheme() == null || scheme.getScheme().isBlank()) {
                     continue;
                 }

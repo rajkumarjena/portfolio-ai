@@ -12,12 +12,12 @@ import java.util.List;
 /** Accepted folios (MF.md 7b). */
 public interface MfFolioRepository extends JpaRepository<MfFolio, Long> {
 
-    List<MfFolio> findByOwnerPanOrderByFolioNo(String ownerPan);
+    List<MfFolio> findByClientIdOrderByFolioNo(Long clientId);
 
-    List<MfFolio> findByOwnerPanAndAmcIdOrderByFolioNo(String ownerPan, Long amcId);
+    List<MfFolio> findByClientIdAndAmcIdOrderByFolioNo(Long clientId, Long amcId);
 
     @Modifying
     @Transactional
-    @Query("delete from MfFolio f where f.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfFolio f where f.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

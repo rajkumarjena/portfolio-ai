@@ -17,6 +17,6 @@ public interface MfTmpNomineeRepository extends JpaRepository<MfTmpNominee, Long
 
     @Modifying
     @Transactional
-    @Query("delete from MfTmpNominee n where n.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfTmpNominee n where n.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

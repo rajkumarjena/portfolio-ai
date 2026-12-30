@@ -42,8 +42,8 @@ public class MfSummaryReconciliationLine {
             foreignKey = @jakarta.persistence.ForeignKey(jakarta.persistence.ConstraintMode.NO_CONSTRAINT))
     private MfAmc amcReference;
 
-    @Column(name = "owner_pan", nullable = false, length = 20)
-    private String ownerPan;
+    @Column(name = "client_id", nullable = false)
+    private Long clientId;
 
     @Column(name = "folio_no", nullable = false, length = 40)
     private String folioNo;

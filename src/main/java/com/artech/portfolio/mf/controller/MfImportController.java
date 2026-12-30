@@ -1,5 +1,6 @@
 package com.artech.portfolio.mf.controller;
 
+import com.artech.portfolio.auth.service.CurrentUserService;
 import com.artech.portfolio.mf.entity.MfImportBatch;
 import com.artech.portfolio.mf.service.MfImportService;
 import com.artech.portfolio.mf.service.MfReconciliationService;
@@ -29,6 +30,10 @@ import java.util.Map;
  * failures - a protected file without a password, a wrong password, a file that
  * is not a statement - come back as a 400 carrying the message the screen
  * shows (MF.md 3).</p>
+ *
+ * <p>The upload also takes the PAN printed on the statement. The server uses it
+ * only to find the client and to validate the file; all stored rows reference
+ * the client id, never the PAN.</p>
  */
 @RestController
 @RequestMapping("/api/mf/import")
@@ -36,33 +41,40 @@ public class MfImportController {
 
     private final MfImportService importService;
     private final MfReconciliationService reconciliationService;
+    private final CurrentUserService currentUser;
 
     public MfImportController(MfImportService importService,
-                              MfReconciliationService reconciliationService) {
+                              MfReconciliationService reconciliationService,
+                              CurrentUserService currentUser) {
         this.importService = importService;
         this.reconciliationService = reconciliationService;
+        this.currentUser = currentUser;
     }
 
     /** Upload a report and refresh the temporary tables (MF.md 1/9). */
     @PostMapping
     public Map<String, Object> upload(@RequestParam("file") MultipartFile file,
                                       @RequestParam(value = "password", required = false) String password,
+                                      @RequestParam("pan") String pan,
                                       Authentication authentication) throws Exception {
+        requireLogin(authentication);
         String name = file.getOriginalFilename() == null ? "report.pdf" : file.getOriginalFilename();
         String supplied = password == null || password.isBlank() ? null : password;
-        return importService.importFile(me(authentication), name, file.getBytes(), supplied);
+        return importService.importFile(pan, name, file.getBytes(), supplied);
     }
 
     /** Import history of the client (MF.md 17). */
     @GetMapping("/batches")
     public List<MfImportBatch> batches(Authentication authentication) {
-        return importService.listBatches(me(authentication));
+        requireLogin(authentication);
+        return importService.listBatches(ownClientId());
     }
 
     /** The parsed statement as JSON for the high level check (MF.md 16). */
     @GetMapping("/batches/{id}/json")
     public ResponseEntity<String> json(@PathVariable Long id, Authentication authentication) {
-        String json = importService.parsedJson(id, me(authentication));
+        requireLogin(authentication);
+        String json = importService.parsedJson(id, ownClientId());
         if (json == null || json.isBlank()) {
             throw new RuntimeException("This import has no parsed statement stored");
         }
@@ -83,29 +95,35 @@ public class MfImportController {
                                       @RequestParam(value = "amc", required = false) String amc,
                                       @RequestParam(value = "scheme", required = false) String scheme,
                                       Authentication authentication) {
-        return reconciliationService.report(id, me(authentication), amc, scheme);
+        requireLogin(authentication);
+        return reconciliationService.report(id, ownClientId(), amc, scheme);
     }
 
     /** Commits the reviewed temporary tables into the permanent ones (MF.md 13). */
     @PostMapping("/batches/{id}/accept")
     public Map<String, Object> accept(@PathVariable Long id, Authentication authentication) {
-        return importService.accept(id, me(authentication));
+        requireLogin(authentication);
+        return importService.accept(id, ownClientId());
     }
 
     /** Drops an upload that must not reach the permanent tables (MF.md 17). */
     @DeleteMapping("/batches/{id}")
     public ResponseEntity<Map<String, String>> discard(@PathVariable Long id, Authentication authentication) {
-        importService.discard(id, me(authentication));
+        requireLogin(authentication);
+        importService.discard(id, ownClientId());
         return ResponseEntity.ok(Map.of("message", "Import discarded"));
     }
 
     // ------------------------------------------------------------------ utils
 
-    private static String me(Authentication authentication) {
+    private static void requireLogin(Authentication authentication) {
         if (authentication == null || authentication.getName() == null) {
             throw new RuntimeException("Authentication required");
         }
-        return authentication.getName();
+    }
+
+    private Long ownClientId() {
+        return currentUser.requireClient().getId();
     }
 
     /** MF.md 3 - the parser's own message is what the screen must show. */

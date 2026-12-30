@@ -72,9 +72,9 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
 
     @Override
     @Transactional
-    public Map<String, Object> upload(String ownerPan, String fileName, byte[] data, String password) {
+    public Map<String, Object> upload(Long clientId, String fileName, byte[] data, String password) {
         MfSummaryReport report = parser.parse(data, password);
-        Client client = clients.findByPanIgnoreCase(ownerPan).stream().findFirst()
+        Client client = clients.findById(clientId)
                 .orElseThrow(() -> new IllegalArgumentException("The signed-in client could not be found."));
         boolean emailMatches = client.getEmails().stream().map(ClientEmail::getEmail)
                 .filter(Objects::nonNull).map(MfSummaryImportServiceImpl::emailKey)
@@ -83,7 +83,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             throw new IllegalArgumentException("Invalid client's report: summary Email Id does not match any email address registered to this account.");
         }
 
-        LocalDate latestAccepted = latestEndDate(ownerPan);
+        LocalDate latestAccepted = latestEndDate(clientId);
         if (latestAccepted != null && !report.asOn.isAfter(latestAccepted)) {
             throw new IllegalArgumentException("Summary statement is as on " + report.asOn
                     + ", but an accepted import already runs to " + latestAccepted
@@ -91,7 +91,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
         }
 
         MfImportBatch batch = new MfImportBatch();
-        batch.setPan(ownerPan);
+        batch.setClientId(clientId);
         batch.setFileName(fileName);
         batch.setFileType(MfSummaryReport.FILE_TYPE);
         batch.setStatementKind("SUMMARY");
@@ -107,17 +107,17 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
         }
         batches.save(batch);
 
-        reviewRows.deleteByBatch(batch.getId(), ownerPan);
+        reviewRows.deleteByBatch(batch.getId(), clientId);
         Map<String, MfFolio> folioIndex = new HashMap<>();
         Map<Long, MfFolio> foliosById = new HashMap<>();
-        List<MfFolio> existingFolios = folios.findByOwnerPanOrderByFolioNo(ownerPan);
+        List<MfFolio> existingFolios = folios.findByClientIdOrderByFolioNo(clientId);
         for (MfFolio folio : existingFolios) {
             folioIndex.put(key(folio.getFolioNo()), folio);
             foliosById.put(folio.getId(), folio);
         }
         Map<String, MfFolio> amcByIsin = new HashMap<>();
         java.util.Set<String> ambiguousIsins = new java.util.HashSet<>();
-        for (MfFolioScheme scheme : schemes.findByOwnerPan(ownerPan)) {
+        for (MfFolioScheme scheme : schemes.findByClientId(clientId)) {
             if (scheme.getIsin() == null || scheme.getIsin().isBlank()) continue;
             MfFolio parent = foliosById.get(scheme.getFolioId());
             if (parent != null && parent.getAmc() != null) {
@@ -134,7 +134,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
         for (MfSummaryReport.Line line : report.lines) {
             MfSummaryReconciliationLine row = new MfSummaryReconciliationLine();
             row.setBatchId(batch.getId());
-            row.setOwnerPan(ownerPan);
+            row.setClientId(clientId);
             row.setFolioNo(line.folio);
             MfFolio knownFolio = folioIndex.get(key(line.folio));
             boolean probableMatch = false;
@@ -178,19 +178,19 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<MfImportBatch> list(String ownerPan) {
-        return batches.findByPanOrderByUploadedAtDesc(ownerPan).stream()
+    public List<MfImportBatch> list(Long clientId) {
+        return batches.findByClientIdOrderByUploadedAtDesc(clientId).stream()
                 .filter(batch -> "SUMMARY".equals(batch.getStatementKind())).toList();
     }
 
     @Override
     @Transactional
-    public void discard(Long batchId, String ownerPan) {
-        MfImportBatch batch = loadSummaryBatch(batchId, ownerPan);
+    public void discard(Long batchId, Long clientId) {
+        MfImportBatch batch = loadSummaryBatch(batchId, clientId);
         if ("ACCEPTED".equals(batch.getStatus())) {
             throw new IllegalArgumentException("An accepted summary cannot be discarded.");
         }
-        reviewRows.deleteByBatch(batchId, ownerPan);
+        reviewRows.deleteByBatch(batchId, clientId);
         batch.setStatus("DISCARDED");
         batch.setValidStatus("PENDING");
         batches.save(batch);
@@ -198,10 +198,10 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<String, Object> report(Long batchId, String ownerPan) {
-        MfImportBatch batch = loadSummaryBatch(batchId, ownerPan);
+    public Map<String, Object> report(Long batchId, Long clientId) {
+        MfImportBatch batch = loadSummaryBatch(batchId, clientId);
         MfSummaryReport parsed = readBatch(batch);
-        List<MfSummaryReconciliationLine> rows = reviewRows.findByBatchIdAndOwnerPanOrderById(batchId, ownerPan);
+        List<MfSummaryReconciliationLine> rows = reviewRows.findByBatchIdAndClientIdOrderById(batchId, clientId);
         Totals totals = total(rows);
         // MF_R_V1 2 - no tolerance: the data is captured as printed, the only
         // thing left to review is whether every row resolved its AMC.
@@ -225,10 +225,10 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
 
     @Override
     @Transactional
-    public Map<String, Object> accept(Long batchId, String ownerPan, Map<Long, Map<String, String>> corrections) {
-        MfImportBatch batch = loadSummaryBatch(batchId, ownerPan);
+    public Map<String, Object> accept(Long batchId, Long clientId, Map<Long, Map<String, String>> corrections) {
+        MfImportBatch batch = loadSummaryBatch(batchId, clientId);
         MfSummaryReport parsed = readBatch(batch);
-        List<MfSummaryReconciliationLine> rows = reviewRows.findByBatchIdAndOwnerPanOrderById(batchId, ownerPan);
+        List<MfSummaryReconciliationLine> rows = reviewRows.findByBatchIdAndClientIdOrderById(batchId, clientId);
         Map<Long, Map<String, String>> edits = corrections == null ? Map.of() : corrections;
         for (MfSummaryReconciliationLine row : rows) {
             Map<String, String> edit = edits.get(row.getId());
@@ -248,11 +248,11 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
         }
         // MF_R_V1 1 - only the report ending latest owns the summary and the
         // scheme balances; an older summary can still add a new scheme.
-        boolean newest = isLatest(parsed.asOn, ownerPan);
+        boolean newest = isLatest(parsed.asOn, clientId);
 
         Map<String, MfFolio> folioIndex = new HashMap<>();
         Map<Long, MfFolio> foliosById = new HashMap<>();
-        for (MfFolio folio : folios.findByOwnerPanOrderByFolioNo(ownerPan)) {
+        for (MfFolio folio : folios.findByClientIdOrderByFolioNo(clientId)) {
             folioIndex.put(key(folio.getFolioNo()), folio);
             foliosById.put(folio.getId(), folio);
         }
@@ -268,7 +268,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
                         + " must use the same AMC. Correct the AMC values before accepting.");
             }
         }
-        List<MfFolioScheme> existingSchemes = schemes.findByOwnerPan(ownerPan);
+        List<MfFolioScheme> existingSchemes = schemes.findByClientId(clientId);
         Map<String, MfFolioScheme> schemeIndex = new HashMap<>();
         Map<Long, MfFolioSchemeValuation> valuationIndex = new HashMap<>();
         if (!existingSchemes.isEmpty()) {
@@ -290,12 +290,11 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             row.setAmcId(amc.getId());
             if (folio == null) {
                 folio = new MfFolio();
-                folio.setOwnerPan(ownerPan);
+                folio.setClientId(clientId);
                 folio.setFolioNo(row.getFolioNo());
                 folio.setRefreshFrom("SUMMARY_STATEMENT");
                 folio.setAmcId(amc.getId());
-                folio.setInvestorName(clients.findByPan(ownerPan).stream().findFirst().map(Client::getName).orElse(null));
-                folio.setFolioPan(ownerPan);
+                folio.setInvestorName(clients.findById(clientId).map(Client::getName).orElse(null));
                 folio = folios.save(folio);
                 folioIndex.put(key(folio.getFolioNo()), folio);
             } else {
@@ -318,7 +317,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             }
             if (scheme == null) {
                 scheme = new MfFolioScheme();
-                scheme.setOwnerPan(ownerPan);
+                scheme.setClientId(clientId);
                 scheme.setFolioId(folio.getId());
                 scheme.setScheme(row.getScheme());
                 scheme.setIsin(row.getIsin());
@@ -340,7 +339,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             boolean newerValue = valueDate != null && (valuation.getValueDate() == null
                     || !valueDate.isBefore(valuation.getValueDate()));
             if (newerValue) {
-                valuation.setOwnerPan(ownerPan);
+                valuation.setClientId(clientId);
                 valuation.setSchemeId(scheme.getId());
                 valuation.setValueDate(valueDate);
                 valuation.setNav(row.getPrice());
@@ -360,7 +359,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
         }
 
         if (newest) {                             // MF_R_V1 1 - latest end date wins
-            summaries.deleteByOwner(ownerPan);
+            summaries.deleteByClientId(clientId);
             Map<Long, Totals> byAmc = new LinkedHashMap<>();
             for (MfSummaryReconciliationLine row : rows) {
                 MfAmc amc = findOrCreateAmc(row.getAmc());
@@ -371,7 +370,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
             }
             for (Map.Entry<Long, Totals> entry : byAmc.entrySet()) {
                 MfPortfolioSummary summary = new MfPortfolioSummary();
-                summary.setOwnerPan(ownerPan);
+                summary.setClientId(clientId);
                 summary.setAmcId(entry.getKey());
                 summary.setCostValue(entry.getValue().cost);
                 summary.setMarketValue(entry.getValue().market);
@@ -380,7 +379,7 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
                 summaries.save(summary);
             }
             MfPortfolioSummary total = new MfPortfolioSummary();
-            total.setOwnerPan(ownerPan);
+            total.setClientId(clientId);
             total.setCostValue(sums.cost);
             total.setMarketValue(sums.market);
             total.setMatchCondition("SUMMARY_STATEMENT");
@@ -401,14 +400,14 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
     /**
      * MF_R_V1 1 - did an accepted import already end later than this date?
      */
-    private boolean isLatest(LocalDate asOn, String ownerPan) {
-        LocalDate acceptedTo = latestEndDate(ownerPan);
+    private boolean isLatest(LocalDate asOn, Long clientId) {
+        LocalDate acceptedTo = latestEndDate(clientId);
         return acceptedTo == null || asOn == null || !asOn.isBefore(acceptedTo);
     }
 
     /** The end date of the accepted import that runs furthest into the future. */
-    private LocalDate latestEndDate(String ownerPan) {
-        return batches.findByPanAndStatusOrderByUploadedAtDesc(ownerPan, "ACCEPTED").stream()
+    private LocalDate latestEndDate(Long clientId) {
+        return batches.findByClientIdAndStatusOrderByUploadedAtDesc(clientId, "ACCEPTED").stream()
                 .map(MfImportBatch::getReportTo)
                 .filter(Objects::nonNull)
                 .max(LocalDate::compareTo)
@@ -431,8 +430,8 @@ public class MfSummaryImportServiceImpl implements MfSummaryImportService {
                 .filter(s -> isin.equalsIgnoreCase(Objects.toString(s.getIsin(), ""))).findFirst().orElse(null);
     }
 
-    private MfImportBatch loadSummaryBatch(Long id, String ownerPan) {
-        MfImportBatch batch = batches.findByIdAndPan(id, ownerPan).stream().findFirst()
+    private MfImportBatch loadSummaryBatch(Long id, Long clientId) {
+        MfImportBatch batch = batches.findByIdAndClientId(id, clientId).stream().findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Summary import was not found for this client."));
         if (!"SUMMARY".equals(batch.getStatementKind())) throw new IllegalArgumentException("This import is not a summary statement.");
         return batch;

@@ -164,19 +164,18 @@ public class PortfolioSummaryServiceImpl implements PortfolioSummaryService {
     @Transactional(readOnly = true)
     public MfWidgetView getMfWidget() {
         Client me = currentUserService.currentClient();
-        if (me == null || me.getId() == null || me.getPan() == null || me.getPan().isBlank()) {
+        if (me == null || me.getId() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
         LocalDate today = LocalDate.now(clock);
 
-        // MFR_V12 #2-#4: the MF ledger is owned by PAN
-        // (mf_folio_scheme_transactions.owner_pan), not by client id, so the two
-        // scopes are PAN sets: Self = me, Family = me plus every client
-        // associated as a family member.
-        List<String> selfPans = List.of(me.getPan().trim());
-        List<String> familyPans = mfFamilyPans(me);
-        MfScope self = loadMfScope(selfPans);
-        MfScope family = loadMfScope(familyPans);
+        // MFR_V12 #2-#4: the MF ledger is owned by client id
+        // (mf_folio_scheme_transactions.client_id): Self = me, Family = me plus
+        // every client associated as a family member.
+        List<Long> selfIds = List.of(me.getId());
+        List<Long> familyIds = mfFamilyClientIds(me);
+        MfScope self = loadMfScope(selfIds);
+        MfScope family = loadMfScope(familyIds);
         LocalDate monthStart = today.withDayOfMonth(1);
         // First month of the calendar quarter (Apr / Jul / Oct / Jan), day one.
         LocalDate quarterStart = LocalDate.of(today.getYear(),
@@ -197,26 +196,25 @@ public class PortfolioSummaryServiceImpl implements PortfolioSummaryService {
                 fyStart.minusYears(1), fyStart.minusDays(1), self, family));
         // MFR_V12 #5: the last row is the statement's printed total, not a
         // ledger figure, so it carries no range (the page prints no dates).
-        view.getRows().add(mfTotalRow(loadMfTotals(selfPans), loadMfTotals(familyPans)));
+        view.getRows().add(mfTotalRow(loadMfTotals(selfIds), loadMfTotals(familyIds)));
         return view;
     }
 
-    /** PAN of the signed-in client plus the PAN of every associated family member. */
-    private List<String> mfFamilyPans(Client me) {
-        Set<String> pans = new LinkedHashSet<>();
-        if (me.getPan() != null && !me.getPan().isBlank()) {
-            pans.add(me.getPan().trim());
+    /** Client id of the signed-in client plus every associated family member. */
+    private List<Long> mfFamilyClientIds(Client me) {
+        Set<Long> ids = new LinkedHashSet<>();
+        if (me.getId() != null) {
+            ids.add(me.getId());
         }
         if (me.getFamilyMembers() != null) {
             for (ClientFamilyMember link : me.getFamilyMembers()) {
                 Client member = link.getMember();
-                String pan = member == null ? null : member.getPan();
-                if (pan != null && !pan.isBlank()) {
-                    pans.add(pan.trim());
+                if (member != null && member.getId() != null) {
+                    ids.add(member.getId());
                 }
             }
         }
-        return List.copyOf(pans);
+        return List.copyOf(ids);
     }
 
     /**
@@ -231,14 +229,14 @@ public class PortfolioSummaryServiceImpl implements PortfolioSummaryService {
      *       is absent never does (the reference JOIN, not LEFT JOIN).</li>
      * </ul>
      */
-    private MfScope loadMfScope(List<String> pans) {
-        if (pans.isEmpty()) {
+    private MfScope loadMfScope(List<Long> clientIds) {
+        if (clientIds.isEmpty()) {
             return new MfScope(List.of(), Map.of());
         }
-        List<MfFolioSchemeTransaction> rows = mfTransactionRepository.findByOwnerPanIn(pans);
+        List<MfFolioSchemeTransaction> rows = mfTransactionRepository.findByClientIdIn(clientIds);
 
         Map<Long, BigDecimal> navByScheme = new HashMap<>();
-        for (MfFolioSchemeValuation valuation : mfValuationRepository.findByOwnerPanIn(pans)) {
+        for (MfFolioSchemeValuation valuation : mfValuationRepository.findByClientIdIn(clientIds)) {
             if (valuation.getSchemeId() == null || valuation.getNav() == null) {
                 continue;
             }
@@ -253,13 +251,13 @@ public class PortfolioSummaryServiceImpl implements PortfolioSummaryService {
      * market value the market value figure. Nothing is recomputed here - with
      * no imported statement the row simply comes back as zero.
      */
-    private MfTotals loadMfTotals(List<String> pans) {
-        if (pans.isEmpty()) {
+    private MfTotals loadMfTotals(List<Long> clientIds) {
+        if (clientIds.isEmpty()) {
             return new MfTotals(BigDecimal.ZERO, BigDecimal.ZERO);
         }
         BigDecimal cost = BigDecimal.ZERO;
         BigDecimal market = BigDecimal.ZERO;
-        for (MfPortfolioSummary summary : mfSummaryRepository.findTotalsByOwnerPanIn(pans)) {
+        for (MfPortfolioSummary summary : mfSummaryRepository.findTotalsByClientIdIn(clientIds)) {
             if (summary.getCostValue() != null) {
                 cost = cost.add(summary.getCostValue());
             }

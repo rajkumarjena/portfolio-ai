@@ -22,5 +22,4 @@ public class CashFlowDTO {
     private String issuerId;
     // BONDBP_V1/V2: client info for distinguishing whose bonds (esp. for ADMIN/SUPERVISOR)
     private String clientName;
-    private String clientPan;
 }

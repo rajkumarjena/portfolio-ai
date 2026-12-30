@@ -27,12 +27,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * CRED_V2 - the vault itself, one per user.
+ * CRED_V2 - the vault itself, one per client.
  *
- * <p>Every method is scoped to the signed-in client's PAN: their own vault_config
+ * <p>Every method is scoped to the signed-in client's id: their own vault_config
  * row, their own DEK, their own credentials. Two users therefore have two
  * unrelated Master Passwords and two unrelated DEKs, and one user can never open
  * another's vault even with the application source code in hand.</p>
@@ -72,17 +71,17 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
 
     @Override
     public VaultStatusView status() {
-        String pan = ownerPan();
-        return new VaultStatusView(configOf(pan) != null,
-                session.isUnlocked(sessionKey(pan)),
+        Long clientId = ownerClientId();
+        return new VaultStatusView(configOf(clientId) != null,
+                session.isUnlocked(sessionKey(clientId)),
                 VaultConstants.SESSION_MINUTES);
     }
 
     @Override
     @Transactional
     public void setup(String masterPassword, String confirmPassword) {
-        String pan = ownerPan();
-        if (configOf(pan) != null) {
+        Long clientId = ownerClientId();
+        if (configOf(clientId) != null) {
             throw new IllegalArgumentException(
                     "You already have a vault - unlock it with its Master Password");
         }
@@ -100,7 +99,7 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
         // The id column of the existing table has no auto-increment; the single
         // pooled writer connection keeps this read-and-insert pair serialized.
         config.setId(configRepository.maxId() + 1);
-        config.setOwnerPan(pan);
+        config.setClientId(clientId);
         config.setSalt(VaultCrypto.base64(salt));
         config.setEncryptedDek(VaultCrypto.base64(wrapped.cipherText()));
         config.setDekIv(VaultCrypto.base64(wrapped.iv()));
@@ -108,19 +107,19 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
         config.setUpdatedAt(now);
         configRepository.save(config);
 
-        session.unlock(sessionKey(pan), dek);
+        session.unlock(sessionKey(clientId), dek);
     }
 
     @Override
     public void unlock(String masterPassword) {
-        String pan = ownerPan();
-        session.unlock(sessionKey(pan), dekOf(requireConfig(pan), masterPassword));
+        Long clientId = ownerClientId();
+        session.unlock(sessionKey(clientId), dekOf(requireConfig(clientId), masterPassword));
         audit(VaultConstants.ACTION_UNLOCK, null);
     }
 
     @Override
     public void lock() {
-        session.lock(sessionKey(ownerPan()));
+        session.lock(sessionKey(ownerClientId()));
     }
 
     /**
@@ -132,8 +131,8 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
     @Transactional
     public void changeMasterPassword(String currentPassword, String newPassword,
                                      String confirmPassword) {
-        String pan = ownerPan();
-        VaultConfig config = requireConfig(pan);
+        Long clientId = ownerClientId();
+        VaultConfig config = requireConfig(clientId);
 
         // A wrong current password fails here, before anything is written.
         byte[] dek = dekOf(config, currentPassword);
@@ -154,7 +153,7 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
         configRepository.save(config);
 
         // The DEK is unchanged, so this session stays unlocked.
-        session.unlock(sessionKey(pan), dek);
+        session.unlock(sessionKey(clientId), dek);
         audit(VaultConstants.ACTION_CHANGE_MASTER_PASSWORD, null);
     }
 
@@ -164,7 +163,7 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
         // the order is human-alphabetical ("gmail" before "Zerodha"): SQLite's
         // default BINARY collation puts every upper-case name first.
         List<Credential> rows = new ArrayList<>(
-                credentialRepository.findByOwnerPanOrderByAppNameAsc(ownerPan()));
+                credentialRepository.findByClientIdOrderByAppNameAsc(ownerClientId()));
         rows.sort(Comparator.comparing(CredentialVaultServiceImpl::appNameOf,
                         String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(CredentialVaultServiceImpl::appNameOf));
@@ -184,10 +183,10 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
     @Override
     @Transactional
     public CredentialView create(CredentialRequest request) {
-        String pan = ownerPan();
-        SecretKey dek = session.requireDek(sessionKey(pan));
+        Long clientId = ownerClientId();
+        SecretKey dek = session.requireDek(sessionKey(clientId));
         Credential credential = new Credential();
-        credential.setOwnerPan(pan);
+        credential.setClientId(clientId);
         apply(credential, request);
         if (request.password() == null || request.password().isEmpty()) {
             throw new IllegalArgumentException("Password is required");
@@ -207,7 +206,7 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
     @Transactional
     public CredentialView update(Long id, CredentialRequest request) {
         Credential credential = require(id);
-        SecretKey dek = session.requireDek(sessionKey(ownerPan()));
+        SecretKey dek = session.requireDek(sessionKey(ownerClientId()));
         apply(credential, request);
         // An empty password keeps the stored ciphertext: the edit screen never
         // reveals a password, so it cannot resend it either.
@@ -247,9 +246,9 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
      * is not kept, so revealing never extends the session.
      */
     private String decryptPassword(Long id, String masterPassword, String action) {
-        String pan = ownerPan();
+        Long clientId = ownerClientId();
         Credential credential = require(id);
-        byte[] dek = dekOf(requireConfig(pan), masterPassword);
+        byte[] dek = dekOf(requireConfig(clientId), masterPassword);
         try {
             byte[] plain = VaultCrypto.decrypt(VaultCrypto.key(dek),
                     VaultCrypto.unbase64(credential.getPasswordIv()),
@@ -313,9 +312,6 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
 
     /** The fields CRED_V1 lists for both screens, trimmed and bounded. */
     private void apply(Credential credential, CredentialRequest request) {
-        // Client PAN is the signed-in client's own PAN, so it comes from the
-        // session - the read-only screen field never decides it.
-        credential.setClientPan(ownerPan());
         credential.setAppName(text(request.appName(), "Application Name", 120));
         credential.setUsername(text(request.username(), "Username", 160));
         credential.setWebsite(optionalText(request.website(), 300));
@@ -343,42 +339,36 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
 
     /** One credential of the signed-in client, or 404 - never another client's row. */
     private Credential require(Long id) {
-        List<Credential> rows = credentialRepository.findByIdAndOwnerPan(id, ownerPan());
+        List<Credential> rows = credentialRepository.findByIdAndClientId(id, ownerClientId());
         if (rows.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Credential not found");
         }
         return rows.get(0);
     }
 
-    /** The canonical PAN of the signed-in client (the client row, not the input). */
-    private String ownerPan() {
-        return currentUserService.requireClient().getPan();
+    /** The signed-in client id. */
+    private Long ownerClientId() {
+        return currentUserService.requireClient().getId();
     }
 
-    private String sessionKey(String pan) {
-        return session.keyFor(pan);
+    private String sessionKey(Long clientId) {
+        return session.keyFor(clientId == null ? "" : clientId.toString());
     }
 
-    /**
-     * This user's vault row. An exact PAN match comes first; the case-insensitive
-     * pass only rescues a row written before CRED_V2, so a user is never locked out
-     * of a vault that is in fact theirs.
-     */
-    private VaultConfig configOf(String pan) {
-        List<VaultConfig> rows = configRepository.findByOwnerPan(pan);
-        if (!rows.isEmpty()) {
-            return rows.get(0);
+    /** This client's vault row. */
+    private VaultConfig configOf(Long clientId) {
+        VaultConfig config = null;
+        for (VaultConfig row : configRepository.findByClientId(clientId)) {
+            if (java.util.Objects.equals(row.getClientId(), clientId)) {
+                config = row;
+                break;
+            }
         }
-        String wanted = pan.toUpperCase(Locale.ROOT);
-        return configRepository.findAll().stream()
-                .filter(row -> row.getOwnerPan() != null
-                        && row.getOwnerPan().toUpperCase(Locale.ROOT).equals(wanted))
-                .findFirst()
-                .orElse(null);
+        return config;
     }
 
-    private VaultConfig requireConfig(String pan) {
-        VaultConfig config = configOf(pan);
+    private VaultConfig requireConfig(Long clientId) {
+        VaultConfig config = configOf(clientId);
         if (config == null) {
             throw new IllegalArgumentException(
                     "You have no vault yet - create one with a Master Password first");
@@ -387,7 +377,7 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
     }
 
     private CredentialView viewOf(Credential credential) {
-        return new CredentialView(credential.getId(), credential.getClientPan(),
+        return new CredentialView(credential.getId(),
                 credential.getAppName(), credential.getUsername(), credential.getWebsite(),
                 credential.getNotes(), credential.getCreatedAt(), credential.getUpdatedAt());
     }
@@ -398,7 +388,7 @@ public class CredentialVaultServiceImpl implements CredentialVaultService {
         entry.setActionType(action);
         entry.setCredentialId(credentialId);
         entry.setPerformedAt(LocalDateTime.now(clock));
-        entry.setPerformedBy(currentUserService.currentPan());
+        entry.setPerformedByClientId(ownerClientId());
         auditRepository.save(entry);
     }
 }

@@ -13,12 +13,12 @@ import java.util.List;
 /** Temporary scheme holdings (MF.md 7c/9). */
 public interface MfTmpSchemeRepository extends JpaRepository<MfTmpScheme, Long> {
 
-    List<MfTmpScheme> findByOwnerPan(String ownerPan);
+    List<MfTmpScheme> findByClientId(Long clientId);
 
     List<MfTmpScheme> findByFolioIdIn(Collection<Long> folioIds);
 
     @Modifying
     @Transactional
-    @Query("delete from MfTmpScheme s where s.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfTmpScheme s where s.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

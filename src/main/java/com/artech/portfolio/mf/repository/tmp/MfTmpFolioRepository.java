@@ -12,10 +12,10 @@ import java.util.List;
 /** Temporary folios (MF.md 7b/9). */
 public interface MfTmpFolioRepository extends JpaRepository<MfTmpFolio, Long> {
 
-    List<MfTmpFolio> findByOwnerPanOrderByFolioNo(String ownerPan);
+    List<MfTmpFolio> findByClientIdOrderByFolioNo(Long clientId);
 
     @Modifying
     @Transactional
-    @Query("delete from MfTmpFolio f where f.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfTmpFolio f where f.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

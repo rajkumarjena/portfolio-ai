@@ -17,6 +17,6 @@ public interface MfFolioSchemeNomineeRepository extends JpaRepository<MfFolioSch
 
     @Modifying
     @Transactional
-    @Query("delete from MfFolioSchemeNominee n where n.ownerPan = :pan")
-    int deleteByOwner(@Param("pan") String pan);
+    @Query("delete from MfFolioSchemeNominee n where n.clientId = :clientId")
+    int deleteByClientId(@Param("clientId") Long clientId);
 }

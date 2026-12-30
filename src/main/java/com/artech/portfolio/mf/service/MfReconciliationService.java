@@ -28,11 +28,11 @@ import java.util.Map;
 public interface MfReconciliationService {
 
     /** The whole report: every AMC and every record behind it. */
-    Map<String, Object> report(Long batchId, String ownerPan);
+    Map<String, Object> report(Long batchId, Long clientId);
 
     /**
      * The report narrowed to one AMC, and under it one scheme. A null or
      * blank selection means everything (MF_R_V2 10/11).
      */
-    Map<String, Object> report(Long batchId, String ownerPan, String amc, String scheme);
+    Map<String, Object> report(Long batchId, Long clientId, String amc, String scheme);
 }

@@ -68,7 +68,7 @@ class MfSipServiceImplTest {
         stranger.setName("Stranger");
 
         when(currentUserService.requireClient()).thenReturn(owner);
-        when(schemeRepository.findByOwnerPan(anyString())).thenReturn(List.of());
+        when(schemeRepository.findByClientId(any())).thenReturn(List.of());
         when(repository.save(any(MfSipRegistration.class))).thenAnswer(inv -> {
             MfSipRegistration row = inv.getArgument(0);
             if (row.getId() == null) {

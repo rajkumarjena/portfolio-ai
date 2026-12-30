@@ -13,11 +13,9 @@ import java.time.LocalDateTime;
  * with. Decryption needs the DEK, which exists only in server memory while the
  * vault is unlocked.</p>
  *
- * <p>{@code clientPan} is the PAN this credential is used for - always the
- * signed-in client's own PAN, shown read-only on the screen. {@code ownerPan}
- * is the same client's PAN and scopes every
- * query, so one client can never see or delete another's rows - the same
- * CONSISTENCY.md 6 rule every other module follows.</p>
+ * <p>{@code clientId} is the signed-in client and scopes every query, so one
+ * client can never see or delete another's rows - the same CONSISTENCY.md 6
+ * rule every other module follows. No PAN is stored here.</p>
  */
 @Entity
 @Table(name = "credentials")
@@ -29,12 +27,8 @@ public class Credential {
     private Long id;
 
     /** CONSISTENCY.md 6: the row belongs to the signed-in client, never to the request body. */
-    @Column(name = "owner_pan", nullable = false, length = 20)
-    private String ownerPan;
-
-    /** CRED_V1: Client PAN - the signed-in client's PAN, taken from the session. */
-    @Column(name = "client_pan", nullable = false, length = 20)
-    private String clientPan;
+    @Column(name = "client_id", nullable = false)
+    private Long clientId;
 
     @Column(name = "app_name", nullable = false, length = 120)
     private String appName;
